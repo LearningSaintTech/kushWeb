@@ -72,20 +72,19 @@ export default function CommunityVariantPickerModal({
         setItem(next)
         const variants = Array.isArray(next.variants) ? next.variants : []
         let color = null
-        let size = null
         for (const v of variants) {
-          const firstInStock = v.sizes?.find((s) => {
+          const hasInStock = v.sizes?.some((s) => {
             const qty = Number(s.availableQuantity ?? s.stock ?? 0)
             return s.inStock === true || (s.inStock !== false && qty > 0)
           })
-          if (firstInStock) {
+          if (hasInStock) {
             color = v.color?.name ?? null
-            size = firstInStock.size
             break
           }
         }
         setSelectedColor(color ?? variants[0]?.color?.name ?? null)
-        setSelectedSize(size ?? variants[0]?.sizes?.[0]?.size ?? null)
+        // Size is never pre-selected — the customer must pick one.
+        setSelectedSize(null)
         debugLog('[Community] variant picker loaded', {
           itemId,
           contentId,
@@ -137,13 +136,11 @@ export default function CommunityVariantPickerModal({
     })
   }, [selectedVariant])
 
+  // If the chosen size isn't available for the new color, clear it (never auto-pick).
   useEffect(() => {
-    if (!sizes.length) return
+    if (selectedSize == null) return
     const current = sizes.find((s) => String(s.size) === String(selectedSize))
-    if (!current || !current.inStock) {
-      const first = sizes.find((s) => s.inStock) || sizes[0]
-      setSelectedSize(first?.size ?? null)
-    }
+    if (!current || !current.inStock) setSelectedSize(null)
   }, [sizes, selectedSize])
 
   const selectedSizeObj = sizes.find((s) => String(s.size) === String(selectedSize))
@@ -351,7 +348,7 @@ export default function CommunityVariantPickerModal({
                 onClick={handleConfirm}
                 className="w-full cursor-pointer rounded-xl bg-[#E8E8E8] py-3.5 font-inter text-sm font-bold text-black transition hover:bg-neutral-300 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {submitting ? 'Adding…' : 'Add to cart'}
+                {submitting ? 'Adding…' : !loading && !selectedSizeObj ? 'Select a size' : 'Add to cart'}
               </button>
             </div>
           </>

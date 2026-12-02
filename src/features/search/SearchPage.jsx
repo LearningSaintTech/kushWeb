@@ -193,7 +193,12 @@ function itemToCardProps(item, { preferredColors = [], colorOptions = [] } = {})
   }
 }
 
-function SearchPage() {
+/**
+ * @param {object} [props]
+ * @param {string} [props.pageLabel] Fixed listing title (e.g. "Men") — used by /men, /women, /products.
+ * @param {string} [props.pageCategoryId] Category the fixed listing is scoped to (avoids a duplicate breadcrumb).
+ */
+function SearchPage({ pageLabel, pageCategoryId } = {}) {
   const navigate = useNavigate()
   const dispatch = useDispatch()
   const { isAuthenticated } = useAuth()
@@ -985,10 +990,12 @@ function SearchPage() {
     } else {
       breadcrumbSegments.push({ label: 'Search', to: `${ROUTES.SEARCH}?itemsOnly=1` })
     }
+  } else if (pageLabel) {
+    breadcrumbSegments.push({ label: pageLabel, to: location.pathname })
   } else {
     breadcrumbSegments.push({ label: 'Search', to: ROUTES.SEARCH })
   }
-  if (categoryFromUrl && categoryName) {
+  if (categoryFromUrl && categoryName && !(pageLabel && categoryFromUrl === pageCategoryId)) {
     breadcrumbSegments.push({
       label: categoryName,
       to: buildSearchPath({ categoryId: categoryFromUrl }),
@@ -1242,6 +1249,11 @@ function SearchPage() {
         </div>
       </div> */}
 <div className='mb-30'></div>
+      {pageLabel && (
+        <h1 className="font-raleway mx-4 mt-4 text-2xl font-bold uppercase tracking-wide text-neutral-900 sm:mx-6 sm:text-3xl md:mx-10 md:text-4xl">
+          {pageLabel}
+        </h1>
+      )}
       {breadcrumb}
       {pagination?.total != null && !loading && (
         <div className="font-inter border-b border-neutral-100 bg-neutral-50/60 px-4 py-2.5 text-sm text-neutral-600 sm:px-6 md:mx-10">

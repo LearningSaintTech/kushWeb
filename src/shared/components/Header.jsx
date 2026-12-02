@@ -4,6 +4,7 @@ import { debugLog } from '../../utils/debugLog.js';
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
 import { useDispatch, useSelector, shallowEqual } from "react-redux";
 import { ROUTES, getSearchPath } from "../../utils/constants";
+import { getGenderKeyForCategoryName } from "../../utils/genderCategory.js";
 import { getPublicImageUrl } from "../../services/config.js";
 import { useAuth } from "../../app/context/AuthContext";
 import { useCartWishlist } from "../../app/context/CartWishlistContext";
@@ -247,10 +248,11 @@ const desktopNavIconBtn = navIconBtn;
 /**
  * Desktop nav shows this many categories inline (fewer on narrower laptops so the
  * links never run into the centered logo). Any extra navbar categories from admin
- * are listed under a "More" dropdown, so there is no hard limit.
+ * are listed under a "More" dropdown, so there is no hard limit. One slot is
+ * reserved for the fixed "All Products" link.
  */
-const NAVBAR_VISIBLE_CATEGORIES_LG = 3;
-const NAVBAR_VISIBLE_CATEGORIES_XL = 5;
+const NAVBAR_VISIBLE_CATEGORIES_LG = 2;
+const NAVBAR_VISIBLE_CATEGORIES_XL = 4;
 const NAVBAR_XL_QUERY = "(min-width: 1280px)";
 /** hoveredCategoryId value for the "More" dropdown (not a real category id) */
 const NAVBAR_MORE_ID = "__more__";
@@ -262,6 +264,12 @@ function getSearchUrl({
   categoryName,
   subcategoryName,
 } = {}) {
+  // Top-level Men / Women categories open their dedicated shop pages.
+  if (!subcategoryId) {
+    const gender = getGenderKeyForCategoryName(categoryName);
+    if (gender === "men") return ROUTES.MEN;
+    if (gender === "women") return ROUTES.WOMEN;
+  }
   return getSearchPath({
     categoryId,
     subcategoryId,
@@ -813,6 +821,16 @@ export default function Header() {
                     </button>
                   </div>
                 ) : null}
+                {!(menuLoading && desktopNavCategories.length === 0) && (
+                  <NavLink
+                    to={ROUTES.ALL_PRODUCTS}
+                    className={`cursor-pointer font-inter text-[0.72vw] font-normal tracking-[0.06em] uppercase whitespace-nowrap transition-opacity hover:opacity-70 inline-flex items-center py-1 ${
+                      useWhiteStyle ? "text-black" : "text-white"
+                    }`}
+                  >
+                    All Products
+                  </NavLink>
+                )}
               </nav>
             </div>
 
@@ -1390,6 +1408,29 @@ export default function Header() {
                     </span>
                   )}
                 </div>
+              </div>
+
+              <div className="shrink-0 flex gap-2 px-4 py-3 border-b border-gray-200">
+                {[
+                  { to: ROUTES.MEN, label: "Men" },
+                  { to: ROUTES.WOMEN, label: "Women" },
+                  { to: ROUTES.ALL_PRODUCTS, label: "All Products" },
+                ].map((link) => (
+                  <NavLink
+                    key={link.to}
+                    to={link.to}
+                    onClick={closeMenu}
+                    className={({ isActive }) =>
+                      `font-inter rounded-full border px-3 py-1.5 text-xs font-medium uppercase tracking-wide transition-colors ${
+                        isActive
+                          ? "border-black bg-black text-white"
+                          : "border-gray-300 text-gray-700 hover:border-black hover:text-black"
+                      }`
+                    }
+                  >
+                    {link.label}
+                  </NavLink>
+                ))}
               </div>
 
               {/* ========================= */}

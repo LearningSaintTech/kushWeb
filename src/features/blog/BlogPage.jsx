@@ -131,14 +131,26 @@ export default function BlogPage() {
 
   return (
     <>
-      <Helmet>
-        <title>Fashion Stories | Khush Pehno Blog</title>
-        <meta
-          name="description"
-          content="Insights, trends and style — editorial fashion stories from Khush Pehno."
-        />
-        <meta property="og:title" content="Fashion Stories | Khush Pehno Blog" />
-      </Helmet>
+  <Helmet>
+  <title>Khush Pehno Fashion Blog | Style Tips & Latest Trends</title>
+
+  <meta
+    name="description"
+    content="Explore the Khush Pehno fashion blog for the latest fashion trends, outfit ideas, styling tips, clothing guides and inspiration for men and women."
+  />
+
+  <meta name="robots" content="index, follow" />
+
+  <meta
+    property="og:title"
+    content="Khush Pehno Fashion Blog | Style Tips & Latest Trends"
+  />
+
+  <meta
+    property="og:description"
+    content="Explore the Khush Pehno fashion blog for the latest fashion trends, outfit ideas, styling tips, clothing guides and inspiration for men and women."
+  />
+</Helmet>
 
       <div className="bg-white text-black font-inter">
         {/* HERO */}

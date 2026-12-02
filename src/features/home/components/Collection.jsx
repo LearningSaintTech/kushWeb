@@ -5,8 +5,8 @@ import { IoChevronForward } from "react-icons/io5"
 import { ROUTES, getSearchPath } from '../../../utils/constants'
 
 const COLLECTIONS = [
-  { id: 'mens', title: "MEN'S COLLECTION", image: collectionImage, to: '/search?category=men' },
-  { id: 'womens', title: "WOMEN'S COLLECTION", image: collectionImage, to: '/search?category=women' },
+  { id: 'mens', title: "MEN'S COLLECTION", image: collectionImage, to: ROUTES.MEN },
+  { id: 'womens', title: "WOMEN'S COLLECTION", image: collectionImage, to: ROUTES.WOMEN },
   { id: 'unisex', title: 'UNISEX COLLECTION', image: collectionImage, to: '/search?category=unisex' },
   { id: 'couple', title: 'COUPLE COLLECTION', image: collectionImage, to: '/search?category=couple' },
 ]

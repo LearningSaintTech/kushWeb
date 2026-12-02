@@ -10,6 +10,10 @@ export const ROUTES = {
   ORDER_FAILED: '/order/failed',
   ORDER_CANCELLED: '/order/cancelled',
   SEARCH: '/search',
+  /** Category shop pages */
+  MEN: '/men',
+  WOMEN: '/women',
+  ALL_PRODUCTS: '/products',
   /** Section explore (Explore More from home sections): /section/:sectionId */
   SECTION_EXPLORE: '/section/:sectionId',
   /** Shaktiman limited-edition collection */

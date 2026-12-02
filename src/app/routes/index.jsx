@@ -15,6 +15,7 @@ import NimbleCallbackPage from '../../features/checkout/NimbleCallbackPage'
 import { OrdersPage, TrackOrderPage } from '../../features/orders'
 import { NotificationsPage } from '../../features/notifications'
 import { SearchPage } from '../../features/search'
+import { ShopCategoryPage } from '../../features/shop'
 import { SectionExplorePage } from '../../features/sectionExplore'
 import ShaktimanCollectionPage from '../../features/home/ShaktimanCollectionPage'
 import { CouponsPage } from '../../features/coupons'
@@ -66,6 +67,9 @@ const router = createBrowserRouter([
       { path: 'orders/track/:orderId/:itemId', element: <TrackOrderPage /> },
       { path: 'notifications', element: <NotificationsPage /> },
       { path: 'search', element: <SearchPage /> },
+      { path: 'men', element: <ShopCategoryPage gender="men" /> },
+      { path: 'women', element: <ShopCategoryPage gender="women" /> },
+      { path: 'products', element: <ShopCategoryPage gender="all" /> },
       { path: 'section/:sectionId', element: <SectionExplorePage /> },
       { path: 'collections/shaktiman', element: <ShaktimanCollectionPage /> },
       { path: 'refund-cancel-policy', element: <RefundCancelPolicyPage /> },

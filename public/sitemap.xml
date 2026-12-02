@@ -54,4 +54,21 @@
     <priority>0.5</priority>
   </url>
 
+
+  <!-- Men -->
+<url>
+  <loc>https://www.khushpehno.com/men</loc>
+  <changefreq>weekly</changefreq>
+  <priority>0.9</priority>
+</url>
+
+<!-- Women -->
+<url>
+  <loc>https://www.khushpehno.com/women</loc>
+  <changefreq>weekly</changefreq>
+  <priority>0.9</priority>
+</url>
+
+
+
 </urlset>

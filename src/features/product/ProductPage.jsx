@@ -122,6 +122,7 @@ function ProductPage() {
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [selectedColor, setSelectedColor] = useState(null);
   const [selectedSize, setSelectedSize] = useState(null);
+  const [sizeError, setSizeError] = useState(false);
   const [expandedSection, setExpandedSection] = useState("details");
   const [shortDescExpanded, setShortDescExpanded] = useState(false);
   const [longDescExpanded, setLongDescExpanded] = useState(false);
@@ -298,31 +299,29 @@ function ProductPage() {
         setSelectedImageIndex(0);
         setShortDescExpanded(false);
         setLongDescExpanded(false);
-        // Auto-select first available color and size so Buy Now / Add to Cart are enabled on first visit
+        // Auto-select first available color only. Size is never pre-selected:
+        // the customer must choose it explicitly (prevents accidental XS orders).
+        setSizeError(false);
         if (item?.variants?.length) {
           let firstAvailableColor = null;
-          let firstAvailableSize = null;
           for (const v of item.variants) {
-            const firstInStock = v.sizes?.find(isSizeInStock);
-            if (firstInStock) {
+            if (v.sizes?.some(isSizeInStock)) {
               firstAvailableColor = v.color?.name ?? null;
-              firstAvailableSize = firstInStock.size;
               break;
             }
           }
           const chosenColor = firstAvailableColor ?? item.variants[0]?.color?.name ?? null;
-          const chosenSize = firstAvailableSize ?? item.variants[0]?.sizes?.[0]?.size ?? null;
 
           devLog.variants("Initial Variant Auto-Selected", {
             selectedColor: chosenColor,
-            selectedSize: chosenSize,
+            selectedSize: null,
             selectionReason: firstAvailableColor
-              ? "Auto-selected first IN-STOCK variant & size"
+              ? "Auto-selected first IN-STOCK color; size left for customer to pick"
               : "Fallback: Selected first variant because all variants are out of stock",
           });
 
           setSelectedColor(chosenColor);
-          setSelectedSize(chosenSize);
+          setSelectedSize(null);
         } else {
           setSelectedColor(null);
           setSelectedSize(null);
@@ -464,23 +463,20 @@ function ProductPage() {
     </div>
   ) : null;
 
-  // When color changes, if current size is unavailable in new variant, select first available size
+  // When color changes, if the chosen size is unavailable in the new variant, clear it
+  // (never auto-pick a size — the customer must choose one).
   useEffect(() => {
-    if (!sizes.length) return;
+    if (selectedSize == null) return;
     const currentInList = sizes.find(
       (s) => String(s.size).trim() === String(selectedSize).trim(),
     );
-    const currentAvailable = currentInList?.inStock;
-    if (!currentInList || !currentAvailable) {
-      const firstAvailable = sizes.find((s) => s.inStock);
-      const newSize = firstAvailable ? firstAvailable.size : sizes[0].size;
-      devLog.variants("Color change updated available sizes", {
+    if (!currentInList || !currentInList.inStock) {
+      devLog.variants("Color change cleared unavailable size", {
         previousSize: selectedSize,
-        newSelectedSize: newSize,
         availableSizesForThisColor: sizes.filter((s) => s.inStock).map((s) => s.size),
         outOfStockSizesForThisColor: sizes.filter((s) => !s.inStock).map((s) => s.size),
       });
-      setSelectedSize(newSize);
+      setSelectedSize(null);
     }
   }, [sizes, selectedSize]);
 
@@ -690,6 +686,11 @@ function ProductPage() {
       },
     });
 
+    if (sizes.length > 0 && !selectedSizeObj) {
+      setSizeError(true);
+      return;
+    }
+
     if (!productForCart || !selectedSizeObj?.inStock) {
       devLog.stockWarning("Add To Cart BLOCKED: Item is out of stock or incomplete", {
         hasProductForCart: !!productForCart,
@@ -826,6 +827,11 @@ function ProductPage() {
       alreadyInCart: inCart,
       productForCart,
     });
+
+    if (sizes.length > 0 && !selectedSizeObj) {
+      setSizeError(true);
+      return;
+    }
 
     if (!productForCart || !selectedSizeObj?.inStock) {
       devLog.stockWarning("Buy It Now BLOCKED: Out of stock or incomplete selection", {
@@ -1494,10 +1500,11 @@ function ProductPage() {
                             inStock: true,
                           });
                           setSelectedSize(s.size);
+                          setSizeError(false);
                           trackEvent({
                             eventType: "size_select",
                             itemId: itemIdStr,
-                            sku: selectedSizeObj?.sku,
+                            sku: s.sku,
                             meta: { size: s.size, color: selectedColor },
                           });
                         }}
@@ -1522,6 +1529,11 @@ function ProductPage() {
                     );
                   })}
                 </div>
+                {sizeError && !selectedSizeObj && (
+                  <p className="mt-2 text-xs font-medium text-red-600 sm:text-sm" role="alert">
+                    Please select a size
+                  </p>
+                )}
               </div>
             )}
 
@@ -1565,7 +1577,7 @@ function ProductPage() {
                 <button
                   type="button"
                   onClick={handleBuyNow}
-                  disabled={!productForCart || !selectedSizeObj?.inStock}
+                  disabled={productOutOfStock || (selectedSizeObj ? !selectedSizeObj.inStock : sizes.length === 0)}
                   className="h-11 min-w-0 flex-1 rounded-md bg-black px-2 text-xs font-medium uppercase tracking-wider text-white sm:h-12 sm:text-sm cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 touch-manipulation"
                 >
                   {productOutOfStock ? "Out of Stock" : "Buy It Now"}
@@ -1581,7 +1593,7 @@ function ProductPage() {
                   <button
                     type="button"
                     onClick={handleAddToCart}
-                    disabled={!productForCart || !selectedSizeObj?.inStock}
+                    disabled={productOutOfStock || (selectedSizeObj ? !selectedSizeObj.inStock : sizes.length === 0)}
                     className="h-11 min-w-0 basis-full rounded-md border border-gray-400 bg-white px-2 text-xs font-medium uppercase tracking-wider text-black sm:h-12 sm:basis-0 sm:flex-1 sm:text-sm cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 touch-manipulation"
                   >
                     Add To Cart

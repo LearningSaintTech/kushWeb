@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { categoriesService } from '../../../services/categories.service.js'
 import { getPublicImageUrl } from '../../../services/config.js'
-import { getSearchPath } from '../../../utils/constants'
+import { ROUTES, getSearchPath } from '../../../utils/constants'
 import { debugError, debugLog } from '../../../utils/debugLog.js'
 import fallbackMen from '../../../assets/images/home/category-men.jpg'
 import fallbackWomen from '../../../assets/images/home/category-women.jpg'
@@ -73,7 +73,7 @@ function buildSlots(categories) {
       id,
       label: slot.label,
       image: remote || slot.fallbackImage,
-      to: getSearchPath({
+      to: slot.key === 'men' ? ROUTES.MEN : slot.key === 'women' ? ROUTES.WOMEN : getSearchPath({
         categoryId: match?._id ?? match?.id ?? '',
         categoryName: name,
       }),
