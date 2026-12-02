@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef, useLayoutEffect, useCallback } fr
 import { Helmet } from "react-helmet-async";
 import { debugLog, debugError } from '../../utils/debugLog.js';
 import { isLoggingEnabled } from "../../utils/logLevel.js";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { FaStar, FaStarHalfAlt, FaRegStar } from "react-icons/fa";
 import { FiChevronDown, FiChevronUp, FiChevronRight, FiClock } from "react-icons/fi";
@@ -107,9 +107,33 @@ const devLog = {
   },
 };
 
+/** Find an in-stock size by SKU (ad / catalog links carry ?sku=<SKU>). */
+function findInStockSku(item, sku) {
+  const wanted = String(sku ?? "").trim().toLowerCase();
+  if (!wanted || !item?.variants?.length) return null;
+  for (const v of item.variants) {
+    const size = (v.sizes || []).find(
+      (s) => String(s?.sku ?? "").trim().toLowerCase() === wanted,
+    );
+    if (size) {
+      return isSizeInStock(size)
+        ? { color: v.color?.name ?? null, size: size.size }
+        : null;
+    }
+  }
+  return null;
+}
+
 function ProductPage() {
-  const { id } = useParams();
+  const { id, slug } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const skuParam = searchParams.get("sku");
+  /** Read at fetch time without refetching when the query string changes. */
+  const skuParamRef = useRef(skuParam);
+  skuParamRef.current = skuParam;
+  /** Product id whose details are on screen; pincode-only refetches keep it mounted. */
+  const loadedProductIdRef = useRef(null);
   const pincode = useSelector((s) => s?.location?.pincode) ?? null;
   const { isAuthenticated, user } = useAuth();
   const { cart, addToCart, toggleWishlist, isInWishlist } = useCartWishlist();
@@ -203,7 +227,31 @@ function ProductPage() {
     if (!id) {
       setLoading(false);
       setError("Invalid product");
-      return;
+      return undefined;
+    }
+    let cancelled = false;
+    const params = pincode ? { pincode: String(pincode) } : {};
+    // Same product, pincode changed: refresh stock/delivery in place (no full-screen loader,
+    // keep the shopper's colour/size/gallery state).
+    if (loadedProductIdRef.current === id) {
+      itemsService
+        .getById(id, params)
+        .then((res) => {
+          if (cancelled) return;
+          const data = res?.data?.data ?? res?.data;
+          const item = withAvailableBySku(data?.item ?? data, data?.availableBySku);
+          if (!item) return;
+          setItemData({ item, deliveries: data?.deliveries ?? [] });
+        })
+        .catch((err) => {
+          devLog.api("Error: Pincode refresh failed (keeping current product)", {
+            error: err?.response?.data || err?.message,
+            itemId: id,
+          });
+        });
+      return () => {
+        cancelled = true;
+      };
     }
     setLoading(true);
     setError(null);
@@ -213,7 +261,6 @@ function ProductPage() {
     setLongDescExpanded(false);
     setShowSizeChart(false);
     setImageZoomOpen(false);
-    const params = pincode ? { pincode: String(pincode) } : {};
     devLog.api("Request: Fetch Product Details By ID", {
       method: "GET",
       endpoint: `/items/single/${id}`,
@@ -224,6 +271,7 @@ function ProductPage() {
     itemsService
       .getById(id, params)
       .then((res) => {
+        if (cancelled) return;
         const data = res?.data?.data ?? res?.data;
         // availableQuantity is the source of truth; fill each size from availableBySku.
         const item = withAvailableBySku(data?.item ?? data, data?.availableBySku);
@@ -284,6 +332,7 @@ function ProductPage() {
           setItemData(null);
           return;
         }
+        loadedProductIdRef.current = id;
         setItemData({ item, deliveries: data?.deliveries ?? [] });
         setDisplayAvgRating(
           item?.avgRating != null && Number(item.avgRating) > 0
@@ -310,15 +359,21 @@ function ProductPage() {
               break;
             }
           }
-          const chosenColor = firstAvailableColor ?? item.variants[0]?.color?.name ?? null;
-          const chosenSize = firstAvailableSize ?? item.variants[0]?.sizes?.[0]?.size ?? null;
+          // Ad / catalog link (?sku=) wins when that SKU exists here and is in stock.
+          const fromSku = findInStockSku(item, skuParamRef.current);
+          const chosenColor =
+            fromSku?.color ?? firstAvailableColor ?? item.variants[0]?.color?.name ?? null;
+          const chosenSize =
+            fromSku?.size ?? firstAvailableSize ?? item.variants[0]?.sizes?.[0]?.size ?? null;
 
           devLog.variants("Initial Variant Auto-Selected", {
             selectedColor: chosenColor,
             selectedSize: chosenSize,
-            selectionReason: firstAvailableColor
-              ? "Auto-selected first IN-STOCK variant & size"
-              : "Fallback: Selected first variant because all variants are out of stock",
+            selectionReason: fromSku
+              ? `Preselected from ?sku=${skuParamRef.current}`
+              : firstAvailableColor
+                ? "Auto-selected first IN-STOCK variant & size"
+                : "Fallback: Selected first variant because all variants are out of stock",
           });
 
           setSelectedColor(chosenColor);
@@ -329,6 +384,7 @@ function ProductPage() {
         }
       })
       .catch((err) => {
+        if (cancelled) return;
         devLog.api("Error: Failed to load product", {
           error: err?.response?.data || err?.message,
           status: err?.response?.status,
@@ -341,7 +397,12 @@ function ProductPage() {
         );
         setItemData(null);
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [id, pincode]);
 
   const item = itemData?.item;
@@ -847,12 +908,13 @@ function ProductPage() {
         setTimeout(() => setCartError(null), 4000);
         return;
       }
+      // AddToCart only when Buy Now actually added the item.
+      fireBuyNowAddToCartPixel();
     } else {
       devLog.cart("Buy It Now: Item already in cart, redirecting directly to cart...", {
         sku: productForCart.sku,
       });
     }
-    fireBuyNowAddToCartPixel();
     navigate(ROUTES.CART);
   };
 
@@ -960,12 +1022,41 @@ function ProductPage() {
   }
 
   if (error || !item) {
+    // Last word of the slug is usually the garment type ("...-wine-blazer" -> "blazer").
+    const slugWord = String(slug || "")
+      .split("-")
+      .filter((w) => /^[a-z]{3,}$/i.test(w))
+      .pop();
+    const similarHref = slugWord
+      ? `${ROUTES.SEARCH}?q=${encodeURIComponent(slugWord)}`
+      : ROUTES.SEARCH;
     return (
       <div className="min-h-dvh bg-gray-100 pt-24 pb-[max(2.5rem,env(safe-area-inset-bottom,0px))] font-inter sm:pt-28 sm:pb-[max(3rem,env(safe-area-inset-bottom,0px))] md:pt-32 md:pb-[max(3.5rem,env(safe-area-inset-bottom,0px))] lg:pt-36 lg:pb-[max(4rem,env(safe-area-inset-bottom,0px))]">
-        <div className="mx-auto flex max-w-[1600px] flex-col items-center justify-center px-4 py-16 sm:px-6 sm:py-20 md:px-8 lg:px-[6vw]">
-          <p className="px-4 text-center text-sm text-gray-600 sm:text-base">
-            {error || "Product not found"}
+        <Helmet>
+          <title>Product unavailable | Khush</title>
+          <meta name="robots" content="noindex" />
+        </Helmet>
+        <div className="mx-auto flex max-w-xl flex-col items-center justify-center px-4 py-16 text-center sm:px-6 sm:py-20">
+          <h1 className="text-lg font-semibold uppercase tracking-[0.15em] text-black sm:text-xl">
+            This product is no longer available
+          </h1>
+          <p className="mt-3 text-sm leading-relaxed text-gray-600 sm:text-base">
+            It may be sold out or taken down. There is plenty more to explore.
           </p>
+          <div className="mt-8 flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
+            <Link
+              to={similarHref}
+              className="flex min-h-11 items-center justify-center bg-black px-6 text-xs font-semibold uppercase tracking-[0.15em] text-white transition hover:bg-gray-800"
+            >
+              {slugWord ? "Shop similar styles" : "Browse products"}
+            </Link>
+            <Link
+              to={ROUTES.HOME}
+              className="flex min-h-11 items-center justify-center border border-black px-6 text-xs font-semibold uppercase tracking-[0.15em] text-black transition hover:bg-gray-50"
+            >
+              Continue shopping
+            </Link>
+          </div>
         </div>
       </div>
     );

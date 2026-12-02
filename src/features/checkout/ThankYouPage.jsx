@@ -1,9 +1,14 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Helmet } from 'react-helmet-async'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ROUTES } from '../../utils/constants'
 import { getPaymentModeLabel } from '../../utils/paymentMode'
-import { trackOrderConversion } from './orderConversion.js'
+import { orderService } from '../../services/order.service.js'
+import {
+  buildConversionFromOrder,
+  isCompleteConversion,
+  trackOrderConversion,
+} from './orderConversion.js'
 
 function formatRs(num) {
   if (num == null || Number.isNaN(num)) return 'Rs 0'
@@ -16,7 +21,12 @@ export default function ThankYouPage() {
 
   const orderId = location.state?.orderId
   const paymentMode = location.state?.paymentMode
-  const conversion = location.state?.conversion
+  const stateConversion = location.state?.conversion
+  /** Filled from GET /order/:orderId when router state lacks the value or items. */
+  const [fetchedConversion, setFetchedConversion] = useState(null)
+  const conversion = isCompleteConversion(stateConversion)
+    ? stateConversion
+    : fetchedConversion ?? stateConversion
 
   const orderValue = conversion?.value ?? 0
   const itemCount = conversion?.numItems ?? conversion?.items?.length ?? 0
@@ -29,21 +39,49 @@ export default function ThankYouPage() {
   useEffect(() => {
     if (!orderId) {
       navigate(ROUTES.HOME, { replace: true })
-      return
+      return undefined
     }
-    try {
-      trackOrderConversion(
-        conversion || {
-          orderId,
-          value: 0,
-          currency: 'INR',
-          items: [],
-        },
-      )
-    } catch {
-      // Conversion tracking must not break the thank-you page.
+    let cancelled = false
+    const fire = (conv) => {
+      try {
+        trackOrderConversion(conv)
+      } catch {
+        // Conversion tracking must not break the thank-you page.
+      }
     }
-  }, [orderId, conversion, navigate])
+    if (isCompleteConversion(stateConversion)) {
+      fire(stateConversion)
+      return undefined
+    }
+    // Router state is missing the server total or items: load the order and use the
+    // server figures. If that fails the Purchase pixel is skipped (never sent with value 0).
+    const fallback = {
+      ...(stateConversion || {}),
+      orderId: String(orderId),
+      currency: stateConversion?.currency || 'INR',
+      items: Array.isArray(stateConversion?.items) ? stateConversion.items : [],
+    }
+    orderService
+      .getOrderById(orderId)
+      .then((res) => {
+        if (cancelled) return
+        const data = res?.data?.data ?? res?.data
+        const order = data?.order ?? data
+        const fromServer = buildConversionFromOrder({ ...order, orderId: order?.orderId ?? orderId })
+        const merged = {
+          ...fromServer,
+          items: fromServer.items.length ? fromServer.items : fallback.items,
+        }
+        setFetchedConversion(merged)
+        fire(merged)
+      })
+      .catch(() => {
+        if (!cancelled) fire(fallback)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [orderId, stateConversion, navigate])
 
   if (!orderId) return null
 

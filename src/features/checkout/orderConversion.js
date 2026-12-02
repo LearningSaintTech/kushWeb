@@ -1,8 +1,54 @@
 import { trackEvent, trackPixelPurchase } from '../../analytics'
 import { ROUTES } from '../../utils/constants'
 
+function positiveNumber(value) {
+  if (value == null || value === '') return undefined
+  const n = Number(value)
+  return Number.isFinite(n) && n > 0 ? n : undefined
+}
+
+/**
+ * Order total from a server order document (create / verify / GET order response).
+ * Uses the total before wallet credit so wallet-paid orders still report their real value
+ * (pricing.finalPayable is what is left to pay after wallet). Undefined when unknown.
+ */
+export function getServerOrderValue(order) {
+  if (!order || typeof order !== 'object') return undefined
+  const pricing = order.pricing ?? {}
+  return (
+    positiveNumber(pricing.finalPayableBeforeWallet) ??
+    positiveNumber(pricing.finalPayable) ??
+    positiveNumber(order.finalPayableBeforeWallet) ??
+    positiveNumber(order.finalPayable) ??
+    positiveNumber(order.totalAmount)
+  )
+}
+
+/** Conversion payload (thank-you page shape) built from a server order document. */
+export function buildConversionFromOrder(order, currency = 'INR') {
+  const state = buildThankYouNavigateState({
+    orderId: order?.orderId,
+    value: getServerOrderValue(order),
+    currency,
+    items: Array.isArray(order?.items) ? order.items : [],
+  })
+  return state.conversion
+}
+
+/** A conversion we can send as Purchase: has orderId, a positive value and line items. */
+export function isCompleteConversion(conversion) {
+  return Boolean(
+    conversion?.orderId &&
+      positiveNumber(conversion?.value) != null &&
+      Array.isArray(conversion?.items) &&
+      conversion.items.length > 0,
+  )
+}
+
 /**
  * Build router state for the order thank-you page (includes conversion payload).
+ * `value` should be the server order total (getServerOrderValue); when unknown it stays
+ * undefined and the thank-you page fetches the order instead of sending value 0.
  */
 export function buildThankYouNavigateState({
   orderId,
@@ -13,8 +59,12 @@ export function buildThankYouNavigateState({
 }) {
   const lineItems = (Array.isArray(items) ? items : [])
     .map((item) => {
-      const product = item?.itemId ?? item?.item ?? item?.product ?? item
+      const ref = item?.itemId ?? item?.item ?? item?.product
+      // Order documents carry itemId as a plain ObjectId string; cart rows carry it populated.
+      const refId = typeof ref === 'string' || typeof ref === 'number' ? ref : null
+      const product = ref && typeof ref === 'object' ? ref : item
       const id =
+        refId ??
         product?._id ??
         product?.id ??
         item?.productId ??
@@ -43,7 +93,7 @@ export function buildThankYouNavigateState({
     paymentMode,
     conversion: {
       orderId: orderId != null ? String(orderId) : undefined,
-      value: value != null ? Number(value) : 0,
+      value: positiveNumber(value),
       currency,
       numItems,
       items: lineItems,
@@ -74,7 +124,9 @@ export function trackOrderConversion(conversion) {
   }
 
   try {
-    trackPixelPurchase(conversion)
+    // Never report a Purchase with value 0 / no items (e.g. router state lost) — the
+    // thank-you page fetches the order first; if that fails we skip the pixel instead.
+    if (isCompleteConversion(conversion)) trackPixelPurchase(conversion)
   } catch {
     // Pixel failures must not block internal order_confirmed analytics.
   }
