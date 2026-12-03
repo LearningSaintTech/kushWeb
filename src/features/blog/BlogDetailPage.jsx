@@ -31,6 +31,130 @@ function formatCommentDate(iso) {
   return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
+const BULLET_RE = /^\s*[-*•●▪◦–]\s+(.*)$/
+const NUMBER_RE = /^\s*(\d+)[.)]\s+(.*)$/
+/** "Shoulders: the seam should sit…" — a short label (no full stop) before a colon. */
+const LABEL_RE = /^([^:.!?]{1,60}?):\s+(.+)$/
+
+/** maxWords: 5 for a line on its own, more when it is part of a run of labelled lines. */
+function splitLabel(line, maxWords = 5) {
+  const m = line.match(LABEL_RE)
+  if (!m) return null
+  const words = m[1].trim().split(/\s+/)
+  if (words.length > maxWords) return null
+  return { label: m[1].trim(), rest: m[2] }
+}
+
+/**
+ * Turns admin-typed text into blocks, keeping the writer's line breaks:
+ * - lines starting with •, -, * → bullet list; 1. / 1) → numbered list
+ * - 2+ consecutive "Label: text" lines → bullet list with the label in bold
+ * - a blank line starts a new paragraph; other line breaks stay as line breaks
+ */
+function parseRichText(text) {
+  const lines = String(text ?? '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((l) => l.trim())
+  const blocks = []
+  let i = 0
+  while (i < lines.length) {
+    const line = lines[i]
+    if (!line) {
+      i++
+      continue
+    }
+    if (BULLET_RE.test(line) || NUMBER_RE.test(line)) {
+      const ordered = NUMBER_RE.test(line)
+      const re = ordered ? NUMBER_RE : BULLET_RE
+      const items = []
+      while (i < lines.length && re.test(lines[i])) {
+        const m = lines[i].match(re)
+        const content = ordered ? m[2] : m[1]
+        items.push(splitLabel(content) ?? { rest: content })
+        i++
+      }
+      blocks.push({ type: ordered ? 'ol' : 'ul', items })
+      continue
+    }
+    // Run of "Label: text" lines (at least two) → bullet list.
+    let j = i
+    const labelled = []
+    while (j < lines.length && lines[j] && !BULLET_RE.test(lines[j]) && !NUMBER_RE.test(lines[j])) {
+      const parts = splitLabel(lines[j], 8)
+      if (!parts) break
+      labelled.push(parts)
+      j++
+    }
+    if (labelled.length >= 2) {
+      blocks.push({ type: 'ul', items: labelled })
+      i = j
+      continue
+    }
+    // Plain paragraph: consecutive non-empty lines, stopping before a list starts.
+    const paraLines = []
+    while (i < lines.length && lines[i]) {
+      if (paraLines.length && (BULLET_RE.test(lines[i]) || NUMBER_RE.test(lines[i]))) break
+      if (paraLines.length && splitLabel(lines[i], 8) && i + 1 < lines.length && splitLabel(lines[i + 1], 8)) break
+      paraLines.push(lines[i])
+      i++
+    }
+    blocks.push({ type: 'p', lines: paraLines })
+  }
+  return blocks
+}
+
+function ListItemContent({ item }) {
+  return item.label ? (
+    <>
+      <strong className="font-semibold text-black">{item.label}:</strong> {item.rest}
+    </>
+  ) : (
+    item.rest
+  )
+}
+
+function RichText({ text, className = '' }) {
+  const blocks = parseRichText(text)
+  if (!blocks.length) return null
+  return (
+    <div className={`space-y-4 ${className}`}>
+      {blocks.map((b, bi) => {
+        if (b.type === 'ul' || b.type === 'ol') {
+          const List = b.type
+          return (
+            <List
+              key={bi}
+              className={`space-y-2 pl-5 ${b.type === 'ol' ? 'list-decimal' : 'list-disc'} marker:text-neutral-400`}
+            >
+              {b.items.map((item, ii) => (
+                <li key={ii} className="pl-1">
+                  <ListItemContent item={item} />
+                </li>
+              ))}
+            </List>
+          )
+        }
+        const single = b.lines.length === 1 ? splitLabel(b.lines[0]) : null
+        return (
+          <p key={bi}>
+            {single ? (
+              <ListItemContent item={single} />
+            ) : (
+              b.lines.map((l, li) => (
+                <span key={li}>
+                  {li > 0 && <br />}
+                  {l}
+                </span>
+              ))
+            )}
+          </p>
+        )
+      })}
+    </div>
+  )
+}
+
 function ArticleSection({ section }) {
   const paragraphs = Array.isArray(section.paragraphs) ? section.paragraphs.filter(Boolean) : []
   return (
@@ -41,9 +165,7 @@ function ArticleSection({ section }) {
         </h2>
       )}
       {paragraphs.map((text, i) => (
-        <p key={i} className="mx-auto max-w-3xl text-[15px] leading-8 text-neutral-700">
-          {text}
-        </p>
+        <RichText key={i} text={text} className="mx-auto max-w-3xl text-[15px] leading-8 text-neutral-700" />
       ))}
       {section.quote && (
         <blockquote className="mx-auto max-w-3xl border-y border-black/10 py-10 text-center">
@@ -82,11 +204,11 @@ function FaqList({ faqs }) {
       <div className="divide-y divide-black/10 border-y border-black/10">
         {faqs.map((faq, i) => (
           <details key={faq.id || faq._id || i} className="group py-5">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-black sm:text-base">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-black sm:text-base [&::-webkit-details-marker]:hidden">
               {faq.question}
               <span className="text-xl leading-none transition-transform group-open:rotate-45">+</span>
             </summary>
-            <p className="mt-3 text-sm leading-7 text-neutral-600">{faq.answer}</p>
+            <RichText text={faq.answer} className="mt-3 text-sm leading-7 text-neutral-600" />
           </details>
         ))}
       </div>
@@ -184,7 +306,12 @@ export default function BlogDetailPage() {
         if (cancelled) return
         setPost(data)
         if (!data?.id) return
-        blogService.getFaqs(data.id).then((list) => !cancelled && setFaqs(list))
+        // FAQs come with the post (`faqs`); the separate FAQ route no longer exists (404).
+        const embeddedFaqs = Array.isArray(data.faqs)
+          ? data.faqs.filter((f) => f?.question && f?.answer)
+          : null
+        if (embeddedFaqs) setFaqs(embeddedFaqs)
+        else blogService.getFaqs(data.id).then((list) => !cancelled && setFaqs(list))
         blogService.getComments(data.id).then((res) => !cancelled && setComments(res))
         blogService
           .getAll({ page: 1, limit: 20 })
@@ -278,9 +405,10 @@ export default function BlogDetailPage() {
 
         <div className="space-y-14 px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
           {(post.body?.intro || post.excerpt) && (
-            <p className="mx-auto max-w-3xl text-base leading-8 text-neutral-800 sm:text-lg sm:leading-9">
-              {post.body?.intro || post.excerpt}
-            </p>
+            <RichText
+              text={post.body?.intro || post.excerpt}
+              className="mx-auto max-w-3xl text-base leading-8 text-neutral-800 sm:text-lg sm:leading-9"
+            />
           )}
 
           {sections.map((section, i) => (
