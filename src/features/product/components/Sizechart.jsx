@@ -118,7 +118,8 @@ function normalizeSizeChartData(item) {
 }
 
 function headerCellText(h, unit) {
-  const base = (h.label || h.key || "").toString().trim();
+  // Keys like "bust_to_fit" read as "BUST TO FIT" and can wrap on small screens.
+  const base = (h.label || h.key || "").toString().replace(/[_-]+/g, " ").trim();
   const upper = base.toUpperCase();
   if (/\([INCMC]{2}\)/i.test(upper)) return upper;
   if (unit) return `${upper} (${unit})`;
@@ -128,10 +129,15 @@ function headerCellText(h, unit) {
 /**
  * @param {object} [props.item] — full product (uses sizeCharts + sizeChart)
  * @param {object} [props.data] — legacy shape { headers, rows, measureImage, unit }
+ * @param {boolean} [props.hideTitle] — skip the "Size Chart" heading when the container already shows one
  */
-function SizeChart({ item, data: legacyData }) {
+function SizeChart({ item, data: legacyData, hideTitle = false }) {
   const [activeTab, setActiveTab] = useState("chart");
   const [dualUnit, setDualUnit] = useState("in");
+  /** Size-guide pictures that failed to load (e.g. 403 from storage) are hidden instead of showing a broken icon. */
+  const [failedImages, setFailedImages] = useState(() => new Set());
+  const markImageFailed = (src) =>
+    setFailedImages((prev) => (prev.has(src) ? prev : new Set(prev).add(src)));
 
   const data = useMemo(() => {
     if (legacyData && (legacyData.headers?.length || legacyData.rows?.length || legacyData.measureImage?.length)) {
@@ -154,7 +160,8 @@ function SizeChart({ item, data: legacyData }) {
 
   if (!data) return null;
 
-  const { dual, measureImage } = data;
+  const { dual } = data;
+  const measureImage = data.measureImage.filter((src) => !failedImages.has(src));
   const active = dual ? dual[dualUnit] || dual.in : null;
   const headers = active?.headers ?? data.headers;
   const rows = active?.rows ?? data.rows;
@@ -172,11 +179,13 @@ function SizeChart({ item, data: legacyData }) {
 
   return (
     <div className="bg-white">
-      <div className="px-5 pt-6 pb-2 sm:px-6 sm:pt-8">
-        <h2 className="text-center text-sm font-bold uppercase tracking-[0.2em] text-black sm:text-base">
-          Size Chart
-        </h2>
-      </div>
+      {!hideTitle && (
+        <div className="px-5 pt-6 pb-2 sm:px-6 sm:pt-8">
+          <h2 className="text-center text-sm font-bold uppercase tracking-[0.2em] text-black sm:text-base">
+            Size Chart
+          </h2>
+        </div>
+      )}
 
       {showTabs && (
       <div className="px-4 sm:px-6">
@@ -209,7 +218,7 @@ function SizeChart({ item, data: legacyData }) {
       </div>
       )}
 
-      <div className="p-5 sm:p-6">
+      <div className="p-3 sm:p-6">
         {tab === "chart" && (
           <>
             {showUnitToggle && (
@@ -239,17 +248,18 @@ function SizeChart({ item, data: legacyData }) {
               </div>
             )}
             {tableExists && (
-              <div className="mb-6 overflow-x-auto">
-                <table className="w-full border-collapse text-center text-xs sm:text-sm">
+              // Many columns scroll sideways inside this box; the Size column stays pinned on the left.
+              <div className="mb-6 max-w-full overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]">
+                <table className="w-full border-separate border-spacing-0 text-center text-[11px] sm:text-sm">
                   <thead>
                     <tr className="bg-white">
-                      <th className="border border-neutral-300 px-2 py-3 font-bold uppercase text-black sm:px-3">
+                      <th className="sticky left-0 z-10 border border-neutral-300 bg-white px-2 py-2.5 font-bold uppercase text-black sm:px-3 sm:py-3">
                         Size
                       </th>
                       {headers.map((h) => (
                         <th
                           key={h.key || h.label}
-                          className="border border-neutral-300 px-2 py-3 font-bold uppercase text-black sm:px-3"
+                          className="min-w-[4rem] border-y border-r border-neutral-300 px-1.5 py-2.5 align-middle font-bold uppercase leading-tight text-black sm:px-3 sm:py-3"
                         >
                           {headerCellText(h, unit)}
                         </th>
@@ -259,13 +269,13 @@ function SizeChart({ item, data: legacyData }) {
                   <tbody>
                     {rows.map((row, i) => (
                       <tr key={`${row.size}-${i}`}>
-                        <td className="border border-neutral-300 bg-black px-2 py-3 text-center text-sm font-bold uppercase text-white sm:px-3">
+                        <td className="sticky left-0 z-10 border-x border-b border-neutral-300 bg-black px-2 py-2.5 text-center text-xs font-bold uppercase text-white sm:px-3 sm:py-3 sm:text-sm">
                           {row.size}
                         </td>
                         {headers.map((h) => (
                           <td
                             key={h.key}
-                            className="border border-neutral-300 bg-white px-2 py-3 text-black sm:px-3"
+                            className="border-b border-r border-neutral-300 bg-white px-1.5 py-2.5 text-black sm:px-3 sm:py-3"
                           >
                             {row.measurements?.[h.key] ?? "—"}
                           </td>
@@ -284,6 +294,7 @@ function SizeChart({ item, data: legacyData }) {
                     key={`${src}-${i}`}
                     src={src}
                     alt="Size guide"
+                    onError={() => markImageFailed(src)}
                     className="max-h-[min(70vh,520px)] w-full max-w-full object-contain"
                   />
                 ))}
@@ -304,6 +315,7 @@ function SizeChart({ item, data: legacyData }) {
                   key={`m-${src}-${i}`}
                   src={src}
                   alt="How to measure"
+                  onError={() => markImageFailed(src)}
                   className="max-h-[min(80vh,560px)] w-full max-w-full object-contain"
                 />
               ))

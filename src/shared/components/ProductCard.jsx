@@ -5,7 +5,9 @@ import React, {
   useLayoutEffect,
   useMemo,
 } from "react";
+import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router-dom";
+import CommunityVariantPickerModal from "../../features/community/components/reels/CommunityVariantPickerModal.jsx";
 import { useCartWishlist } from "../../app/context/CartWishlistContext";
 import { getProductPath } from "../../utils/constants";
 import { getLowStockLabel } from "../../utils/productStock.js";
@@ -247,6 +249,8 @@ const ProductCard = React.memo(function ProductCard({
 
   const [cartError, setCartError] = useState(null);
   const [addedToCartToast, setAddedToCartToast] = useState(false);
+  /** Size picker shown before adding — the card never guesses a size. */
+  const [sizePickerOpen, setSizePickerOpen] = useState(false);
   const cartErrorTimeoutRef = useRef(null);
   const addedToCartToastTimeoutRef = useRef(null);
   const [hoverImageLoaded, setHoverImageLoaded] = useState(false);
@@ -393,29 +397,35 @@ const ProductCard = React.memo(function ProductCard({
       await removeFromCart(id);
       return;
     }
+    // Ask the customer for a size first; the picker calls handleConfirmSize.
+    setSizePickerOpen(true);
+  };
+
+  /** Called by the size picker with the chosen color / size / SKU. Throws so the picker shows the error. */
+  const handleConfirmSize = async (picked) => {
     const result = await addToCart({
+      ...picked,
       id,
-      image,
-      hoverImage,
       title,
+      image: picked?.image || image,
+      hoverImage,
       shortDescription,
       price,
       originalPrice,
       delivery,
       rating,
-      isComingSoon,
-      launchDate,
+      quantity: 1,
     });
-    if (result?.success === false && result?.message) {
-      setCartError(result.message);
-      cartErrorTimeoutRef.current = setTimeout(() => setCartError(null), 4000);
-      return;
+    if (result?.success === false) {
+      throw new Error(result?.message || "Could not add to cart.");
     }
+    setSizePickerOpen(false);
     trackPixelAddToCart({
       id,
       name: title,
       price,
       quantity: 1,
+      sku: picked?.sku,
     });
     setAddedToCartToast(true);
     addedToCartToastTimeoutRef.current = setTimeout(
@@ -948,6 +958,23 @@ const ProductCard = React.memo(function ProductCard({
           </span>
         </div>
       )}
+      {sizePickerOpen &&
+        createPortal(
+          // Stop clicks inside the picker from reaching the card's product link.
+          <div
+            onClick={(e) => {
+              e.stopPropagation();
+            }}
+          >
+            <CommunityVariantPickerModal
+              open
+              product={{ id, image, name: title, price }}
+              onClose={() => setSizePickerOpen(false)}
+              onConfirm={handleConfirmSize}
+            />
+          </div>,
+          document.body,
+        )}
     </CardWrapper>
   );
 });

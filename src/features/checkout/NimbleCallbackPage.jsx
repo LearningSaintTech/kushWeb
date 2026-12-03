@@ -4,7 +4,7 @@ import { paymentService } from '../../services/payment.service.js'
 import { useCartWishlist } from '../../app/context/CartWishlistContext'
 import { ROUTES } from '../../utils/constants'
 import { PAYMENT_MODES } from '../../utils/paymentMode'
-import { navigateToOrderFailed, navigateToThankYou } from './orderConversion.js'
+import { getServerOrderValue, navigateToOrderFailed, navigateToThankYou } from './orderConversion.js'
 
 import { buildNimbblVerifyBody } from './paymentCheckout.js'
 import { pickNimbblCallbackQuery } from '../../utils/safeUrl.util.js'
@@ -48,7 +48,10 @@ export default function NimbleCallbackPage() {
             {
               orderId,
               paymentMode: PAYMENT_MODES.NIMBLE,
-              value: order?.finalPayable ?? order?.totalAmount ?? 0,
+              // Server order total + order lines so Purchase has value and content_ids.
+              // If the verify response lacks them, the thank-you page loads the order.
+              value: getServerOrderValue(order),
+              items: Array.isArray(order?.items) ? order.items : [],
             },
             { replace: true },
           )

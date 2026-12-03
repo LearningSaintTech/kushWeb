@@ -4,6 +4,24 @@ import { setLocation, setLoading, setError } from '../store/slices/locationSlice
 import { getCurrentLocationPincode } from '../../services/geo.service.js';
 import { addressService } from '../../services/address.service.js';
 
+function isProductPath() {
+  try {
+    return typeof window !== 'undefined' && window.location.pathname.startsWith('/product/');
+  } catch {
+    return false;
+  }
+}
+
+async function shouldSkipGeolocationPrompt() {
+  if (!isProductPath()) return false;
+  try {
+    const status = await navigator.permissions?.query?.({ name: 'geolocation' });
+    return status?.state !== 'granted';
+  } catch {
+    return true;
+  }
+}
+
 /**
  * On mount: if no pincode in Redux, set location from default address (when logged in)
  * or from geolocation. Must be called from a component inside AuthProvider; pass useAuth().isAuthenticated.
@@ -33,6 +51,13 @@ export function useLocationOnLoad(isAuthenticated = false) {
         }
       } catch {
         // no default or not logged in – fall back to geolocation
+      }
+      if (cancelled) return;
+      // Product landings (ads / shared links): don't pop the browser location prompt over the
+      // product. Only use geolocation there if permission was already granted (no prompt).
+      if (await shouldSkipGeolocationPrompt()) {
+        if (!cancelled) dispatch(setLoading(false));
+        return;
       }
       if (cancelled) return;
       getCurrentLocationPincode()

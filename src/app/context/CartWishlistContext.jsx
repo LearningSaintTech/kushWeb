@@ -3,7 +3,6 @@ import { useSelector } from 'react-redux'
 import { useAuth } from '../../app/context/AuthContext'
 import { wishlistService } from '../../services/wishlist.service.js'
 import { cartService } from '../../services/cart.service.js'
-import { itemsService } from '../../services/items.service.js'
 import { trackEvent } from '../../analytics'
 
 const STORAGE_KEY_CART = 'khush_cart'
@@ -23,6 +22,14 @@ function loadCart() {
   } catch {
     return []
   }
+}
+
+/**
+ * Key for one guest cart line. Each size is its own line (M and L of the same top are two lines),
+ * so lines are keyed by SKU. Old lines saved before sizes were stored fall back to the product id.
+ */
+export function guestCartLineKey(line) {
+  return String(line?.sku || line?.variant?.sku || line?.id || '')
 }
 
 function loadWishlist() {
@@ -261,66 +268,23 @@ export function CartWishlistProvider({ children }) {
     const itemId = product?.id ?? product?._id
     if (!itemId) return null
     const contentId = product?.contentId || product?.content_id || null
-    if (product?.variant && product?.sku) {
-      const rawImg = product.variant.imageUrl ?? product.image ?? ''
-      const imageUrl = (rawImg || 'https://placehold.co/400').replace(/ /g, '%20')
-      return {
-        itemId,
-        ...(contentId ? { contentId: String(contentId) } : {}),
-        variant: {
-          color: product.variant.color ?? product.color ?? 'Default',
-          size: product.variant.size ?? product.size ?? 'One Size',
-          sku: product.sku,
-          imageUrl,
-        },
-        quantity: Math.max(1, Number(product.quantity) || 1),
-        ...(pincode ? { pincode } : {}),
-      }
-    }
-    try {
-      const params = pincode ? { pincode: String(pincode) } : {}
-      const res = await itemsService.getById(itemId, params)
-      // Single-item API returns { item, deliveries, ... }; with pincode it returns pincode-specific inStock/availableQuantity per size
-      const data = res?.data?.data ?? res?.data
-      const item = data?.item ?? data
-      if (!item?.variants?.length) {
-        return null
-      }
-      // Prefer first variant/size that is in stock at this pincode (when pincode was sent); otherwise first size with sku
-      let v = null
-      let s = null
-      for (const variant of item.variants) {
-        const inStockSize = variant?.sizes?.find((sz) => sz?.sku && (sz.inStock === true || (sz.availableQuantity != null && Number(sz.availableQuantity) > 0)))
-        const fallbackSize = variant?.sizes?.find((sz) => sz?.sku)
-        const sizeToUse = inStockSize ?? fallbackSize
-        if (sizeToUse) {
-          v = variant
-          s = sizeToUse
-          break
-        }
-      }
-      if (!s?.sku) {
-        return null
-      }
-      const rawImageUrl = v?.images?.[0]?.url ?? (Array.isArray(v?.images) && v.images[0]?.url) ?? item?.thumbnail ?? ''
-      // Encode spaces so URL passes backend isURL() validation (e.g. "Couple Collection" -> "Couple%20Collection")
-      const imageUrl = (rawImageUrl || product?.image || 'https://placehold.co/400').replace(/ /g, '%20')
-      const qty = Math.max(1, Number(product?.quantity) || 1)
-      const payload = {
-        itemId: item._id ?? itemId,
-        ...(contentId ? { contentId: String(contentId) } : {}),
-        variant: {
-          color: v?.color?.name ?? 'Default',
-          size: s.size ?? 'One Size',
-          sku: s.sku,
-          imageUrl,
-        },
-        quantity: qty,
-        ...(pincode ? { pincode } : {}),
-      }
-      return payload
-    } catch (err) {
-      return null
+    // Never guess a size: without the customer's chosen SKU there is nothing to add.
+    // (This used to fall back to the first in-stock size, which put XS into carts.)
+    if (!product?.variant || !product?.sku) return null
+    const rawImg = product.variant.imageUrl ?? product.image ?? ''
+    // Encode spaces so URL passes backend isURL() validation (e.g. "Couple Collection" -> "Couple%20Collection")
+    const imageUrl = (rawImg || 'https://placehold.co/400').replace(/ /g, '%20')
+    return {
+      itemId,
+      ...(contentId ? { contentId: String(contentId) } : {}),
+      variant: {
+        color: product.variant.color ?? product.color ?? 'Default',
+        size: product.variant.size ?? product.size ?? 'One Size',
+        sku: product.sku,
+        imageUrl,
+      },
+      quantity: Math.max(1, Number(product.quantity) || 1),
+      ...(pincode ? { pincode } : {}),
     }
   }, [])
 
@@ -390,22 +354,31 @@ export function CartWishlistProvider({ children }) {
         if (cancelled) return
         const data = cartRes?.data?.data ?? cartRes?.data
         const serverItems = data?.items ?? []
-        const serverIds = new Set(
+        // Match by SKU (one line per size), so an M already in the account doesn't block an L.
+        const serverSkus = new Set(
           serverItems
-            .map((i) => i?.itemId?._id ?? i?.itemId ?? i?.productId)
+            .map((i) => i?.variant?.sku ?? i?.sku)
             .filter(Boolean)
             .map(String)
         )
 
+        // Lines saved before sizes were stored have no SKU. Never guess a size for them:
+        // move them to the wishlist instead so the customer can pick a size again.
+        const sizelessIds = []
         for (const line of guestCart) {
           const id = line?.id
           if (id == null) continue
-          if (serverIds.has(String(id))) continue
-          const payload = await buildCartPayload({ ...line, id }, pincode)
+          const sku = line?.sku ?? line?.variant?.sku
+          if (!sku) {
+            sizelessIds.push(id)
+            continue
+          }
+          if (serverSkus.has(String(sku))) continue
+          const payload = await buildCartPayload({ ...line, id, sku }, pincode)
           if (!payload) continue
           try {
             await cartService.add(payload)
-            serverIds.add(String(id))
+            serverSkus.add(String(sku))
           } catch (_) {}
           if (cancelled) return
         }
@@ -423,7 +396,8 @@ export function CartWishlistProvider({ children }) {
           rawIds.map((x) => String(typeof x === 'object' ? (x?.itemId ?? x?.id ?? x) : x)).filter(Boolean)
         )
 
-        for (const w of guestWishlist) {
+        const toWishlist = [...guestWishlist, ...sizelessIds.map((id) => ({ id }))]
+        for (const w of toWishlist) {
           const wid = w?.id
           if (wid == null) continue
           const ws = String(wid)
@@ -461,8 +435,13 @@ export function CartWishlistProvider({ children }) {
     async (product, pincodeParam = null) => {
       const pin = pincodeParam ?? pincode
       const { id, title, price, image, delivery, rating } = product ?? {}
+      const sku = product?.sku ?? product?.variant?.sku
+      // Safety net: never add without the size the customer chose.
+      if (!sku || !product?.variant) {
+        return { success: false, message: 'Please select a size.' }
+      }
       if (isAuthenticated) {
-        const payload = await buildCartPayload(product, pin)
+        const payload = await buildCartPayload({ ...product, sku }, pin)
         if (!payload) {
           return { success: false, message: 'Could not add this item to cart.' }
         }
@@ -485,14 +464,33 @@ export function CartWishlistProvider({ children }) {
         }
       }
       const qty = Math.max(1, Number(product?.quantity) || 1)
+      // Guest cart: keep the chosen size, color and SKU; each size is its own line.
+      const line = {
+        id,
+        sku: String(sku),
+        variant: {
+          color: product.variant.color ?? product.color ?? '',
+          size: product.variant.size ?? product.size ?? '',
+          sku: String(sku),
+          imageUrl: product.variant.imageUrl ?? image ?? '',
+        },
+        ...(product?.contentId ? { contentId: String(product.contentId) } : {}),
+        title,
+        price,
+        image,
+        delivery,
+        rating,
+        quantity: qty,
+      }
+      const key = guestCartLineKey(line)
       setCart((prev) => {
-        const existing = prev.find((item) => item.id === id)
+        const existing = prev.find((item) => guestCartLineKey(item) === key)
         if (existing) {
           return prev.map((item) =>
-            item.id === id ? { ...item, quantity: (item.quantity || 1) + qty } : item
+            guestCartLineKey(item) === key ? { ...item, quantity: (item.quantity || 1) + qty } : item
           )
         }
-        return [...prev, { id, title, price, image, delivery, rating, quantity: qty }]
+        return [...prev, line]
       })
       return { success: true }
     },
@@ -573,22 +571,23 @@ export function CartWishlistProvider({ children }) {
     [isAuthenticated, cart, refetchCart]
   )
 
-  const incrementGuestCartItem = useCallback((productId) => {
-    if (!productId) return
+  /** lineKey = guestCartLineKey(line): the SKU, so only that size changes. */
+  const incrementGuestCartItem = useCallback((lineKey) => {
+    if (!lineKey) return
     setCart((prev) =>
       prev.map((item) =>
-        String(item.id) === String(productId)
+        guestCartLineKey(item) === String(lineKey)
           ? { ...item, quantity: (item.quantity || 1) + 1 }
           : item
       )
     )
   }, [])
 
-  const decrementGuestCartItem = useCallback((productId) => {
-    if (!productId) return
+  const decrementGuestCartItem = useCallback((lineKey) => {
+    if (!lineKey) return
     setCart((prev) =>
       prev.flatMap((item) => {
-        if (String(item.id) !== String(productId)) return [item]
+        if (guestCartLineKey(item) !== String(lineKey)) return [item]
         const next = (item.quantity || 1) - 1
         return next < 1 ? [] : [{ ...item, quantity: next }]
       })

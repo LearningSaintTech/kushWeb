@@ -1,4 +1,9 @@
 const BEGIN_CHECKOUT_KEY = "khush_begin_checkout_tracked";
+/**
+ * Meta catalog rows are one per SKU grouped by item_group_id = product Mongo _id.
+ * We send that product _id as content_ids, so the type must be "product_group".
+ */
+const META_CONTENT_TYPE = "product_group";
 const ADD_TO_CART_DEDUPE_MS = 5000;
 
 /**
@@ -108,6 +113,34 @@ export function cartRowToEcommerceItem(row) {
   });
 }
 
+/** Meta `contents` entry; `item_price` only when the unit price is known. */
+function metaContent({ id, quantity = 1, price }) {
+  const row = { id: String(id), quantity: Number(quantity) || 1 };
+  if (price != null && price !== "") {
+    const n = parsePrice(price);
+    if (Number.isFinite(n) && n > 0) row.item_price = n;
+  }
+  return row;
+}
+
+/**
+ * The index.html snippet (or pixelBootstrap fallback) already sends the Meta PageView
+ * for the document load. Skip the first SPA PageView when it is for that same URL so
+ * each page load counts once and each later route change counts once.
+ */
+const INITIAL_PAGE_PATH =
+  typeof window !== "undefined"
+    ? `${window.location.pathname}${window.location.search}`
+    : "";
+let initialMetaPageViewHandled = false;
+
+function shouldSkipMetaPageView(pagePath) {
+  if (initialMetaPageViewHandled) return false;
+  initialMetaPageViewHandled = true;
+  if (typeof window === "undefined" || !window.__KHUSH_META_PIXEL_ID__) return false;
+  return !pagePath || pagePath === INITIAL_PAGE_PATH;
+}
+
 function trackMeta(event, payload = {}, options) {
   if (typeof window === "undefined" || typeof window.fbq !== "function") {
     if (import.meta.env.DEV) {
@@ -135,7 +168,13 @@ function trackMetaCustom(event, payload = {}) {
 }
 
 export function trackPixelPageView(pagePath) {
-  trackMeta("PageView", pagePath ? { page_path: pagePath } : {});
+  if (shouldSkipMetaPageView(pagePath)) {
+    if (import.meta.env.DEV) {
+      logPixel("PageView skipped (already sent by the page-load snippet)", pagePath);
+    }
+  } else {
+    trackMeta("PageView", pagePath ? { page_path: pagePath } : {});
+  }
   trackOpenai("page_viewed", {
     type: "contents",
     contents: pagePath
@@ -147,8 +186,9 @@ export function trackPixelPageView(pagePath) {
 export function trackPixelViewItem({ id, name, price, currency = "INR" }) {
   const value = parsePrice(price);
   trackMeta("ViewContent", {
-    content_type: "product",
+    content_type: META_CONTENT_TYPE,
     content_ids: id ? [String(id)] : [],
+    contents: id ? [metaContent({ id, quantity: 1, price: value })] : [],
     content_name: name,
     value,
     currency,
@@ -199,9 +239,9 @@ export function trackPixelAddToCart({
   trackMeta(
     "AddToCart",
     {
-      content_type: "product",
+      content_type: META_CONTENT_TYPE,
       content_ids: id ? [productId] : [],
-      contents: id ? [{ id: productId, quantity: qty }] : [],
+      contents: id ? [metaContent({ id: productId, quantity: qty, price: unitPrice })] : [],
       content_name: name,
       value,
       currency,
@@ -221,6 +261,7 @@ export function trackPixelAddToCart({
     },
     { event_id: eventID },
   );
+  return true;
 }
 
 export function trackPixelViewCart({ items, value, currency = "INR" }) {
@@ -228,8 +269,13 @@ export function trackPixelViewCart({ items, value, currency = "INR" }) {
     .map((row) => row.item_id ?? row.id)
     .filter(Boolean);
   trackMetaCustom("ViewCart", {
-    content_type: "product",
+    content_type: META_CONTENT_TYPE,
     content_ids: contentIds,
+    contents: (items || [])
+      .filter((row) => row.item_id ?? row.id)
+      .map((row) =>
+        metaContent({ id: row.item_id ?? row.id, quantity: row.quantity ?? 1, price: row.price }),
+      ),
     value: value != null ? Number(value) : undefined,
     currency,
     num_items: (items || []).reduce(
@@ -258,8 +304,9 @@ export function trackPixelRemoveFromCart({ id, name, price, quantity = 1, curren
   const qty = Number(quantity) || 1;
   const value = parsePrice(price) * qty;
   trackMetaCustom("RemoveFromCart", {
-    content_type: "product",
+    content_type: META_CONTENT_TYPE,
     content_ids: id ? [String(id)] : [],
+    contents: id ? [metaContent({ id, quantity: qty, price })] : [],
     content_name: name,
     value,
     currency,
@@ -290,13 +337,13 @@ export function trackPixelBeginCheckout({
     value: parsedValue,
     currency,
     num_items: count,
-    content_type: "product",
+    content_type: META_CONTENT_TYPE,
+    content_ids: (items || []).map((row) => row.item_id ?? row.id).filter(Boolean).map(String),
     contents: (items || [])
-      .map((row) => ({
-        id: row.item_id ?? row.id,
-        quantity: row.quantity ?? 1,
-      }))
-      .filter((row) => row.id),
+      .filter((row) => row.item_id ?? row.id)
+      .map((row) =>
+        metaContent({ id: row.item_id ?? row.id, quantity: row.quantity ?? 1, price: row.price }),
+      ),
   });
   const amount = toMinorAmount(parsedValue);
   trackOpenai("checkout_started", {
@@ -341,11 +388,15 @@ export function trackPixelBeginCheckoutOnce(params) {
 }
 
 export function trackPixelAddPaymentInfo({ value, currency = "INR", contents }) {
+  const metaContents = (contents || [])
+    .filter((row) => row?.id)
+    .map((row) => metaContent({ id: row.id, quantity: row.quantity ?? 1, price: row.item_price ?? row.price }));
   trackMeta("AddPaymentInfo", {
     value: parsePrice(value),
     currency,
-    content_type: "product",
-    contents,
+    content_type: META_CONTENT_TYPE,
+    content_ids: metaContents.map((row) => row.id),
+    contents: metaContents,
   });
   const amount = toMinorAmount(value);
   trackOpenaiCustom("add_payment_info", {
@@ -362,15 +413,25 @@ export function trackPixelAddPaymentInfo({ value, currency = "INR", contents }) 
   });
 }
 
+/**
+ * Purchase (Meta + OpenAI). eventID = order.orderId so the server-side CAPI Purchase dedupes.
+ * Returns false (and sends nothing) when the order value is unknown/0 — callers must pass
+ * the server order total, never a placeholder 0.
+ */
 export function trackPixelPurchase(conversion) {
-  const value = Number(conversion?.value || 0);
+  const value = Number(conversion?.value);
+  if (!conversion?.orderId || !Number.isFinite(value) || value <= 0) {
+    if (import.meta.env.DEV) {
+      logPixel("Purchase skipped (missing orderId or order value)", conversion);
+    }
+    return false;
+  }
   const currency = conversion?.currency || "INR";
   const items = Array.isArray(conversion?.items) ? conversion.items : [];
-  const contentIds = items.map((row) => row.id).filter(Boolean);
-  const contents = items.map((row) => ({
-    id: row.id,
-    quantity: row.quantity ?? 1,
-  }));
+  const contentIds = items.map((row) => row.id).filter(Boolean).map(String);
+  const contents = items
+    .filter((row) => row.id)
+    .map((row) => metaContent({ id: row.id, quantity: row.quantity ?? 1, price: row.price }));
   const numItems =
     conversion?.numItems ??
     contents.reduce((sum, row) => sum + (row.quantity || 1), 0);
@@ -381,7 +442,7 @@ export function trackPixelPurchase(conversion) {
     {
       value,
       currency,
-      content_type: "product",
+      content_type: META_CONTENT_TYPE,
       content_ids: contentIds,
       contents,
       num_items: numItems,
@@ -409,4 +470,5 @@ export function trackPixelPurchase(conversion) {
     },
     { event_id: eventID },
   );
+  return true;
 }

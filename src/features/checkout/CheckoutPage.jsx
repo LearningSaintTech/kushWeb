@@ -23,7 +23,8 @@ import {
   isOrderPaymentFailed,
   pollUntilOrderSettled,
 } from "./paymentCheckout.js";
-import { navigateToOrderFailed, navigateToThankYou } from "./orderConversion.js";
+import { getServerOrderValue, navigateToOrderFailed, navigateToThankYou } from "./orderConversion.js";
+import { orderAttributionField } from "../../analytics/attribution.js";
 import { getAddressPhoneInputError, shouldConfirmIndianPhoneStartsWith91, ADDRESS_PHONE_91_CONFIRM_MESSAGE, sanitizeAddressPhoneInput, getLoginPhoneForAddress } from "../../utils/validators.js";
 // Pay later (Nimbbl) — disabled for now
 // import {
@@ -1402,6 +1403,7 @@ function CheckoutPage() {
       contents: items.map((item) => ({
         id: item.itemId?._id,
         quantity: item.quantity,
+        price: item.unitPrice,
       })),
     });
     debugLog("[Checkout] handlePlaceOrder", {
@@ -1434,6 +1436,7 @@ function CheckoutPage() {
           couponCode,
           giftItemId: selectedGift?._id || undefined,
           ...donationBody,
+          ...orderAttributionField(),
         };
         debugLog("[Checkout] REQ orderService.create (COD):", createReq);
         const res = await orderService.create(createReq);
@@ -1456,7 +1459,7 @@ function CheckoutPage() {
         navigateToThankYou(navigate, {
           orderId,
           paymentMode: PAYMENT_MODES.COD,
-          value: finalPayable,
+          value: getServerOrderValue(order),
           items,
         });
         return;
@@ -1477,6 +1480,7 @@ function CheckoutPage() {
           walletAmountToUse: useWalletForOnline ? walletAmountToUse : undefined,
           giftItemId: selectedGift?._id || undefined,
           ...donationBody,
+          ...orderAttributionField(),
         };
         debugLog(
           "[Checkout] REQ paymentService.createOrder (PREPAID):",
@@ -1516,7 +1520,7 @@ function CheckoutPage() {
           navigateToThankYou(navigate, {
             orderId: businessOrderId,
             paymentMode: PAYMENT_MODES.RAZORPAY,
-            value: finalPayable,
+            value: getServerOrderValue(order),
             items,
           });
           setPlaceOrderLoading(false);
@@ -1672,7 +1676,7 @@ function CheckoutPage() {
             navigateToThankYou(navigate, {
               orderId: businessOrderId,
               paymentMode: PAYMENT_MODES.RAZORPAY,
-              value: finalPayable,
+              value: getServerOrderValue(order),
               items,
             });
           } catch (verifyErr) {
@@ -1804,7 +1808,7 @@ function CheckoutPage() {
                     navigateToThankYou(navigate, {
                       orderId: businessOrderId,
                       paymentMode: PAYMENT_MODES.RAZORPAY,
-                      value: finalPayable,
+                      value: getServerOrderValue(order),
                       items,
                     });
                     return;
@@ -1911,6 +1915,7 @@ function CheckoutPage() {
           couponCode,
           giftItemId: selectedGift?._id || undefined,
           nimbleReturnUrl: getNimbleReturnUrl(),
+          ...orderAttributionField(),
         }
         debugLog('[Checkout] REQ paymentService.createOrder (NIMBLE):', createReq)
         const res = await paymentService.createOrder(createReq)
@@ -1973,7 +1978,7 @@ function CheckoutPage() {
           navigateToThankYou(navigate, {
             orderId: businessOrderId,
             paymentMode: PAYMENT_MODES.NIMBLE,
-            value: finalPayable,
+            value: getServerOrderValue(order),
             items,
           })
         }
@@ -4100,7 +4105,7 @@ function CheckoutPage() {
                           navigateToThankYou(navigate, {
                             orderId,
                             paymentMode: PAYMENT_MODES.RAZORPAY,
-                            value: finalPayable,
+                            value: getServerOrderValue(data?.order ?? data),
                             items,
                           });
                         } catch (err) {

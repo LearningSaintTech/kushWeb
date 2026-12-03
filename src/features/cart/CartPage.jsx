@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import { useAuth } from '../../app/context/AuthContext'
 import { setLocation } from '../../app/store/slices/locationSlice'
-import { useCartWishlist } from '../../app/context/CartWishlistContext'
+import { useCartWishlist, guestCartLineKey } from '../../app/context/CartWishlistContext'
 import { cartService } from '../../services/cart.service.js'
 import { sectionsService } from '../../services/content.service.js'
 import { addressService } from '../../services/address.service.js'
@@ -174,10 +174,12 @@ function guestCartToRows(guestCart) {
     const unitPrice = parseGuestPrice(g.price)
     const qty = g.quantity ?? 1
     const id = g.id
+    // One row per size: the line key (SKU) drives +, − and remove for this row only.
+    const lineKey = guestCartLineKey(g)
     return {
       isGuest: true,
-      guestProductId: id,
-      _id: `guest-${id}`,
+      guestProductId: lineKey,
+      _id: `guest-${lineKey}`,
       itemId: {
         _id: id,
         name: g.title || 'Product',
@@ -186,10 +188,10 @@ function guestCartToRows(guestCart) {
         price: unitPrice,
       },
       variant: {
-        sku: `guest-${id}`,
-        color: '',
-        size: '',
-        imageUrl: g.image || '',
+        sku: g.sku || `guest-${id}`,
+        color: g.variant?.color || '',
+        size: g.variant?.size || '',
+        imageUrl: g.variant?.imageUrl || g.image || '',
       },
       quantity: qty,
       unitPrice,

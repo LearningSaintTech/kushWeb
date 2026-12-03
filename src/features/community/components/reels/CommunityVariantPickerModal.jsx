@@ -17,13 +17,16 @@ function variantThumb(variant, fallback) {
   return img?.url || fallback || ''
 }
 
+/** "N left" shows only when stock is below this (same as the product page). */
+const LOW_STOCK_THRESHOLD = 10
+
 function stockLabel(size) {
   const qty = Number(size?.availableQuantity ?? size?.stock ?? 0)
   const inStock =
     size?.inStock === true || (size?.inStock !== false && qty > 0)
   if (!inStock) return { inStock: false, label: 'Sold out' }
-  if (qty > 0) return { inStock: true, label: `${qty} left` }
-  return { inStock: true, label: 'In stock' }
+  if (qty > 0 && qty < LOW_STOCK_THRESHOLD) return { inStock: true, label: `${qty} left` }
+  return { inStock: true, label: null }
 }
 
 /**
@@ -116,6 +119,16 @@ export default function CommunityVariantPickerModal({
     return () => window.removeEventListener('keydown', onKey)
   }, [open, showSizeChart, onClose])
 
+  // Stop the page behind the picker from scrolling while it is open.
+  useEffect(() => {
+    if (!open) return undefined
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prev
+    }
+  }, [open])
+
   const selectedVariant = useMemo(() => {
     if (!item?.variants?.length) return null
     if (!selectedColor) return item.variants[0]
@@ -197,11 +210,15 @@ export default function CommunityVariantPickerModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative z-10 w-full max-w-[420px] overflow-hidden rounded-t-3xl bg-white shadow-[0_22px_80px_rgba(0,0,0,0.28)] animate-[community-notifications-in_280ms_cubic-bezier(0.22,1,0.36,1)] sm:rounded-3xl"
+        // Phone: bottom sheet up to 92% of the screen. Tablet/desktop: centred card, wider for the size chart.
+        // Header and footer stay put; only the middle scrolls, so "Add to cart" is always reachable.
+        className={`relative z-10 flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-[0_22px_80px_rgba(0,0,0,0.28)] animate-[community-notifications-in_280ms_cubic-bezier(0.22,1,0.36,1)] sm:max-h-[min(88dvh,760px)] sm:rounded-3xl ${
+          showSizeChart ? 'sm:max-w-[560px] lg:max-w-[640px]' : 'sm:max-w-[440px]'
+        }`}
       >
         {showSizeChart ? (
-          <div className="max-h-[85vh] overflow-y-auto">
-            <div className="flex items-center gap-2 border-b border-neutral-100 px-4 py-3">
+          <div className="flex min-h-0 flex-1 flex-col">
+            <div className="flex shrink-0 items-center gap-2 border-b border-neutral-100 px-4 py-3">
               <button
                 type="button"
                 onClick={() => setShowSizeChart(false)}
@@ -214,11 +231,13 @@ export default function CommunityVariantPickerModal({
               </button>
               <p className="font-inter text-sm font-semibold text-black">Size Chart</p>
             </div>
-            <SizeChart item={item} />
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom,0px)]">
+              <SizeChart item={item} hideTitle />
+            </div>
           </div>
         ) : (
           <>
-            <div className="flex items-start gap-3 border-b border-dashed border-[#B8D4E8] px-4 py-4">
+            <div className="flex shrink-0 items-start gap-3 border-b border-dashed border-[#B8D4E8] px-4 py-3 sm:py-4">
               <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-neutral-100">
                 {headerImage ? (
                   <img src={headerImage} alt="" className="h-full w-full object-cover" />
@@ -242,7 +261,7 @@ export default function CommunityVariantPickerModal({
               </button>
             </div>
 
-            <div className="max-h-[70vh] overflow-y-auto px-4 py-4">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
               {loading ? (
                 <p className="py-10 text-center font-inter text-sm text-neutral-500">Loading options…</p>
               ) : error && !item ? (
@@ -318,13 +337,15 @@ export default function CommunityVariantPickerModal({
                               <span className="block font-inter text-sm font-bold leading-none">
                                 {s.size}
                               </span>
-                              <span
-                                className={`mt-1 block font-inter text-[10px] leading-none ${
-                                  active ? 'text-[#FF8A3D]' : 'text-[#E85A3C]'
-                                }`}
-                              >
-                                {s.label}
-                              </span>
+                              {s.label ? (
+                                <span
+                                  className={`mt-1 block font-inter text-[10px] leading-none ${
+                                    active ? 'text-[#FF8A3D]' : 'text-[#E85A3C]'
+                                  }`}
+                                >
+                                  {s.label}
+                                </span>
+                              ) : null}
                             </button>
                           )
                         })}
@@ -341,7 +362,7 @@ export default function CommunityVariantPickerModal({
               )}
             </div>
 
-            <div className="border-t border-neutral-100 p-4 pb-5">
+            <div className="shrink-0 border-t border-neutral-100 p-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]">
               <button
                 type="button"
                 disabled={loading || submitting || !selectedSizeObj?.sku}

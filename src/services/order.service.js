@@ -40,6 +40,9 @@ export const orderService = {
   /** Get current user's order items (paginated). Params: page, limit, search, year, days, months, status */
   getOrderItems: (params = {}) => client.get(`${BASE}/items`, { params }),
 
+  /** Get the user's full order (pricing + items). Backend: GET /order/:orderId */
+  getOrderById: (orderId) => client.get(`${BASE}/${encodeURIComponent(orderId)}`),
+
   /** Get single order item. Backend: GET /order/items/:orderId/:itemId */
   getOrderItemById: (orderId, itemId) => client.get(`${BASE}/items/${orderId}/${itemId}`),
 
