@@ -27,6 +27,19 @@ function validateProfileForm(form) {
   return null
 }
 
+/** Stored DOB (ISO date-time, saved at UTC midnight) → "YYYY-MM-DD" for a date input. */
+function toDobInput(value) {
+  if (!value) return ''
+  const s = String(value)
+  return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : ''
+}
+
+/** Today as YYYY-MM-DD in the shopper's time zone (max for the date picker). */
+function todayLocalIso() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 export default function ProfileUpdatePage() {
   const navigate = useNavigate()
   const { user, isAuthenticated, authChecked, refreshUser, openAuthModal } = useAuth()
@@ -41,7 +54,10 @@ export default function ProfileUpdatePage() {
     address: '',
     city: '',
     pinCode: '',
+    dob: '',
   })
+  /** DOB as loaded from the server; only sent on save when the shopper changed it. */
+  const [loadedDob, setLoadedDob] = useState('')
   const [profileImageFile, setProfileImageFile] = useState(null)
   const [profileImagePreview, setProfileImagePreview] = useState(null)
 
@@ -70,7 +86,9 @@ export default function ProfileUpdatePage() {
         address: data.address ?? '',
         city: data.city ?? '',
         pinCode: data.pinCode ? String(data.pinCode) : '',
+        dob: toDobInput(data.dob),
       })
+      setLoadedDob(toDobInput(data.dob))
       if (data.profileImage) setProfileImagePreview(data.profileImage)
     }
 
@@ -163,6 +181,8 @@ export default function ProfileUpdatePage() {
       formData.append('address', (form.address || '').trim())
       formData.append('city', (form.city || '').trim())
       if (pin) formData.append('pinCode', pin)
+      // Empty string clears it on the server, so send only when it was changed here.
+      if ((form.dob || '') !== loadedDob) formData.append('dob', form.dob || '')
       if (profileImageFile) formData.append('profileImage', profileImageFile)
 
       const res = await authService.updateProfile(formData)
@@ -170,6 +190,7 @@ export default function ProfileUpdatePage() {
       trackEvent({ eventType: 'profile_updated' })
       if (refreshUser) await refreshUser()
       setSuccess(true)
+      setLoadedDob(form.dob || '')
       setProfileImageFile(null)
       if (updated?.profileImage) setProfileImagePreview(updated.profileImage)
     } catch (err) {
@@ -207,7 +228,7 @@ export default function ProfileUpdatePage() {
         </Link>
         <PageTitle className="mb-2">Update Profile</PageTitle>
         <p className="font-inter text-gray-600 text-sm mb-8">
-          Edit your name, email, address and profile photo.
+          Edit your name, email, date of birth, address and profile photo.
         </p>
 
         <form onSubmit={handleSubmit} className="space-y-6">
@@ -289,6 +310,22 @@ export default function ProfileUpdatePage() {
               title="Enter a valid email address"
               className="font-inter w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent"
               placeholder="your@email.com"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="dob" className="font-inter block text-sm font-medium text-black uppercase tracking-wider mb-1">
+              Date of birth <span className="normal-case font-normal text-gray-500">(optional)</span>
+            </label>
+            <input
+              id="dob"
+              name="dob"
+              type="date"
+              value={form.dob}
+              onChange={handleChange}
+              min="1900-01-01"
+              max={todayLocalIso()}
+              className="font-inter w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent"
             />
           </div>
 
