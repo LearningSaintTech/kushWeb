@@ -33,6 +33,12 @@ function ClockIcon({ className }) {
   )
 }
 
+/** Today as YYYY-MM-DD in the shopper's time zone (max for the date-of-birth picker). */
+function todayLocalIso() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 export default function AuthPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -42,6 +48,7 @@ export default function AuthPage() {
   const [step, setStep] = useState('form')
   const [mode, setMode] = useState('login')
   const [name, setName] = useState('')
+  const [dob, setDob] = useState('')
   const [referralCode, setReferralCode] = useState(() => {
     const ref = searchParams.get('ref') || searchParams.get('referralCode') || ''
     return String(ref).replace(/\s/g, '').toUpperCase()
@@ -114,6 +121,7 @@ export default function AuthPage() {
               ...payload,
               name: name.trim(),
               role: 'user',
+              ...(dob ? { dob } : {}),
               ...(code.length >= 4 && code.length <= 16 ? { referralCode: code } : {}),
             }
           : payload
@@ -300,6 +308,23 @@ export default function AuthPage() {
                 className={inputBaseClass}
                 required
               />
+              <div>
+                <label
+                  htmlFor="auth-page-dob"
+                  className="block text-gray-500 text-xs mb-1 uppercase tracking-wide"
+                >
+                  Date of birth (optional)
+                </label>
+                <input
+                  id="auth-page-dob"
+                  type="date"
+                  value={dob}
+                  onChange={(e) => setDob(e.target.value)}
+                  min="1900-01-01"
+                  max={todayLocalIso()}
+                  className={inputBaseClass}
+                />
+              </div>
               <div>
                 <label className="sr-only" htmlFor="auth-page-referral">
                   Referral code (optional)

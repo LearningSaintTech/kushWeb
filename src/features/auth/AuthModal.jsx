@@ -33,6 +33,12 @@ function ClockIcon({ className }) {
   )
 }
 
+/** Today as YYYY-MM-DD in the shopper's time zone (max for the date-of-birth picker). */
+function todayLocalIso() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 export default function AuthModal() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -51,6 +57,7 @@ export default function AuthModal() {
   const [step, setStep] = useState('form')
   const [mode, setMode] = useState('login')
   const [name, setName] = useState('')
+  const [dob, setDob] = useState('')
   const [referralCode, setReferralCode] = useState('')
   const [countryCode, setCountryCode] = useState(DEFAULT_COUNTRY_CODE)
   const [phoneNumber, setPhoneNumber] = useState('')
@@ -144,6 +151,7 @@ export default function AuthModal() {
               ...payload,
               name: name.trim(),
               role: 'user',
+              ...(dob ? { dob } : {}),
               ...(code.length >= 4 && code.length <= 16 ? { referralCode: code } : {}),
             }
           : payload
@@ -350,6 +358,23 @@ export default function AuthModal() {
                 className={inputBaseClass}
                 required
               />
+              <div>
+                <label
+                  htmlFor="auth-modal-dob"
+                  className="block text-gray-500 text-xs mb-1 uppercase tracking-wide"
+                >
+                  Date of birth (optional)
+                </label>
+                <input
+                  id="auth-modal-dob"
+                  type="date"
+                  value={dob}
+                  onChange={(e) => setDob(e.target.value)}
+                  min="1900-01-01"
+                  max={todayLocalIso()}
+                  className={inputBaseClass}
+                />
+              </div>
               <div>
                 <label className="sr-only" htmlFor="auth-modal-referral">
                   Referral code (optional)
