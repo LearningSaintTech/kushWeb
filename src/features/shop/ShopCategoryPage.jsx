@@ -5,6 +5,7 @@ import SearchPage from '../search/SearchPage'
 import { categoriesService } from '../../services/categories.service.js'
 import { extractCategories, findGenderCategory } from '../../utils/genderCategory.js'
 import { debugError } from '../../utils/debugLog.js'
+import { SHARE_PAGES, shareMetaTags } from '../../seo/sharePages.js'
 
 const PAGE_LABELS = {
   men: 'Men',
@@ -92,10 +93,18 @@ export default function ShopCategoryPage({ gender = 'all' }) {
         <title>{seo.title}</title>
         <meta name="description" content={seo.description} />
         <link rel="canonical" href={seo.url} />
-        <meta property="og:type" content="website" />
-        <meta property="og:title" content={seo.title} />
-        <meta property="og:description" content={seo.description} />
-        <meta property="og:url" content={seo.url} />
+        {/* Helmet ignores fragments, so both branches render a flat list of <meta>. */}
+        {(SHARE_PAGES[gender]
+          ? shareMetaTags(SHARE_PAGES[gender])
+          : [
+              ['property', 'og:type', 'website'],
+              ['property', 'og:title', seo.title],
+              ['property', 'og:description', seo.description],
+              ['property', 'og:url', seo.url],
+            ]
+        ).map(([attr, key, content]) => (
+          <meta key={key} {...{ [attr]: key }} content={content} />
+        ))}
       </Helmet>
       {ready ? (
         <SearchPage key={gender} pageLabel={label} pageCategoryId={categoryId} />
