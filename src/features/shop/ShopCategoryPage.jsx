@@ -5,7 +5,7 @@ import SearchPage from '../search/SearchPage'
 import { categoriesService } from '../../services/categories.service.js'
 import { extractCategories, findGenderCategory } from '../../utils/genderCategory.js'
 import { debugError } from '../../utils/debugLog.js'
-import { SHARE_PAGES, shareMetaTags } from '../../seo/sharePages.js'
+import { SHARE_PAGES, shareMetaTags, breadcrumbJsonLd } from '../../seo/sharePages.js'
 
 const PAGE_LABELS = {
   men: 'Men',
@@ -105,6 +105,9 @@ export default function ShopCategoryPage({ gender = 'all' }) {
         ).map(([attr, key, content]) => (
           <meta key={key} {...{ [attr]: key }} content={content} />
         ))}
+        {breadcrumbJsonLd(SHARE_PAGES[gender]) && (
+          <script type="application/ld+json">{JSON.stringify(breadcrumbJsonLd(SHARE_PAGES[gender]))}</script>
+        )}
       </Helmet>
       {ready ? (
         <SearchPage key={gender} pageLabel={label} pageCategoryId={categoryId} />

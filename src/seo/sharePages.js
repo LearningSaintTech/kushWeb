@@ -30,6 +30,7 @@ export const SHARE_PAGES = {
       "Shop women's clothing online at Khush Pehno. Explore stylish dresses, tops, co-ord sets and bottom wear at affordable prices with free delivery.",
     image: `${SITE_URL}/og/women.jpg`,
     imageAlt: "Khush Pehno - Women's Collection",
+    breadcrumb: 'Women',
   },
   men: {
     path: '/men',
@@ -39,6 +40,7 @@ export const SHARE_PAGES = {
       "Shop men's clothing online at Khush Pehno. Discover stylish t-shirts, casual wear and everyday fashion at affordable prices with free delivery.",
     image: `${SITE_URL}/og/men.jpg`,
     imageAlt: "Khush Pehno - Men's Collection",
+    breadcrumb: 'Men',
   },
 }
 
@@ -92,6 +94,19 @@ export const HOME_WEBPAGE_JSONLD = {
   about: { '@id': `${SITE_URL}/#organization` },
   mainEntity: { '@id': `${SITE_URL}/#organization` },
   inLanguage: 'en-IN',
+}
+
+/** BreadcrumbList (Home > page) for pages that have `breadcrumb`, else null. */
+export function breadcrumbJsonLd(page) {
+  if (!page?.breadcrumb) return null
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_URL}/` },
+      { '@type': 'ListItem', position: 2, name: page.breadcrumb, item: page.url },
+    ],
+  }
 }
 
 /** Open Graph + Twitter meta tags for one page, as [attr, key, content] triples. */

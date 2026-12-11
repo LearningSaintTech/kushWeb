@@ -12,7 +12,7 @@
  */
 import { writeFileSync, readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { SHARE_PAGES, ORGANIZATION_JSONLD, shareMetaTags } from './src/seo/sharePages.js'
+import { SHARE_PAGES, ORGANIZATION_JSONLD, shareMetaTags, breadcrumbJsonLd } from './src/seo/sharePages.js'
 
 const START = '<!-- share-tags:start -->'
 const END = '<!-- share-tags:end -->'
@@ -25,6 +25,8 @@ function tagsBlock(page) {
     `<meta name="description" content="${esc(page.description)}" data-rh="true" />`,
     ...shareMetaTags(page).map(([attr, key, content]) => `<meta ${attr}="${key}" content="${esc(content)}" data-rh="true" />`),
   ]
+  const crumbs = breadcrumbJsonLd(page)
+  if (crumbs) lines.push(`<script type="application/ld+json" data-rh="true">${JSON.stringify(crumbs).replace(/</g, '\\u003c')}</script>`)
   return `${START}\n  ${lines.join('\n  ')}\n  ${END}`
 }
 
