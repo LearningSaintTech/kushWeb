@@ -7,6 +7,11 @@
 // Main site only: /women and /men get their own HTML (same app, own link-preview tags) — built by
 // kushWeb/seoSharePages.plugin.js.
 var WEB_SHARE_PAGES = { "/women": "/women.html", "/women/": "/women.html", "/men": "/men.html", "/men/": "/men.html" };
+// Main site only: short links that redirect elsewhere (302 so the target can change later).
+var WEB_REDIRECTS = {
+  "/whatsappchannel": "https://whatsapp.com/channel/0029Vb85Tcd8aKvN2m0CL020",
+  "/whatsappchannel/": "https://whatsapp.com/channel/0029Vb85Tcd8aKvN2m0CL020",
+};
 var STATIC_EXT = {
   js: 1, mjs: 1, css: 1, map: 1, json: 1, txt: 1, xml: 1, webmanifest: 1, html: 1,
   png: 1, jpg: 1, jpeg: 1, gif: 1, webp: 1, avif: 1, svg: 1, ico: 1,
@@ -22,6 +27,16 @@ function handler(event) {
   else if (host === "staging.khushpehno.com") prefix = "/staging";
 
   var uri = request.uri;
+  if (prefix === "/web" && WEB_REDIRECTS[uri.toLowerCase()]) {
+    return {
+      statusCode: 302,
+      statusDescription: "Found",
+      headers: {
+        location: { value: WEB_REDIRECTS[uri.toLowerCase()] },
+        "cache-control": { value: "no-cache" },
+      },
+    };
+  }
   var lastSegment = uri.substring(uri.lastIndexOf("/") + 1);
   var dot = lastSegment.lastIndexOf(".");
   var ext = dot === -1 ? "" : lastSegment.substring(dot + 1).toLowerCase();
