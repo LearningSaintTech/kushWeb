@@ -10,7 +10,7 @@ const BASE = '/cancel-order';
 export const cancellationService = {
   /**
    * Cancel an order item.
-   * @param {{ orderId: string, itemId: string, reason: string, couponIssued?: boolean }} body
+   * @param {{ orderId: string, itemId: string, sku?: string, reason: string, couponIssued?: boolean }} body
    */
   cancelOrderItem: (body) => client.post(BASE, body),
 };

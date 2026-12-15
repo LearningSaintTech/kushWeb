@@ -1060,6 +1060,8 @@ export default function TrackOrderPage() {
 
   const [cancelStep, setCancelStep] = useState(0);
   const [selectedCancelItemId, setSelectedCancelItemId] = useState(null);
+  // Same product can be on several lines (sizes); the sku names the exact line to cancel.
+  const [selectedCancelSku, setSelectedCancelSku] = useState(null);
   const [cancelReason, setCancelReason] = useState(FALLBACK_CANCEL_REASONS[0]);
   const [cancelSubmitting, setCancelSubmitting] = useState(false);
   const [cancelError, setCancelError] = useState(null);
@@ -1156,6 +1158,7 @@ export default function TrackOrderPage() {
         const payload = res?.data?.data ?? res?.data;
         setData(payload);
         setSelectedCancelItemId(payload?.itemId ?? null);
+        setSelectedCancelSku(payload?.sku ?? null);
         // After we know the item and status, try loading existing review (if any)
         const status = (payload?.status || "").toUpperCase();
         const resolvedItemId = payload?.itemId ?? itemId;
@@ -1368,6 +1371,7 @@ export default function TrackOrderPage() {
     setPolicyAccepted(false);
     setCancelStep(1);
     setSelectedCancelItemId(data?.itemId ?? null);
+    setSelectedCancelSku(data?.sku ?? null);
     // When policy is loaded, default to its first reason; otherwise fallback.
     const reasons = (cancelPolicy?.cancellationReasons || []).filter(Boolean);
     setCancelReason((reasons[0] || FALLBACK_CANCEL_REASONS[0]) ?? "");
@@ -1400,6 +1404,7 @@ export default function TrackOrderPage() {
         .cancelOrderItem({
           orderId,
           itemId: selectedCancelItemId,
+          ...(selectedCancelSku ? { sku: selectedCancelSku } : {}),
           reason: cancelReason,
           couponIssued: true,
         })
@@ -2728,17 +2733,19 @@ export default function TrackOrderPage() {
                               .join(" ") || "Item";
                           const idVal = entry.itemId?.toString?.() ?? idx;
                           const isSelected =
-                            selectedCancelItemId?.toString?.() === idVal;
+                            selectedCancelItemId?.toString?.() === idVal &&
+                            (!entry.sku || !selectedCancelSku || entry.sku === selectedCancelSku);
                           return (
-                            <li key={idVal}>
+                            <li key={`${idVal}-${entry.sku || idx}`}>
                               <label className="flex items-center gap-3 cursor-pointer">
                                 <input
                                   type="radio"
                                   name="cancelItem"
                                   checked={isSelected}
-                                  onChange={() =>
-                                    setSelectedCancelItemId(entry.itemId)
-                                  }
+                                  onChange={() => {
+                                    setSelectedCancelItemId(entry.itemId);
+                                    setSelectedCancelSku(entry.sku ?? null);
+                                  }}
                                   className="w-4 h-4 border-gray-300 text-black"
                                 />
                                 <span className="text-sm uppercase text-gray-800">
