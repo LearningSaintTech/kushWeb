@@ -30,7 +30,8 @@ export default function ReturnPolicyPage() {
 
         <h2 className="text-lg font-semibold text-black mt-6">1. Return Window</h2>
         <p>
-          Customers may request a return within 7 days from the date of delivery of the product.
+          Customers may request a return or an exchange within 4 days from the date of delivery
+          of the product (maximum one exchange per item).
         </p>
 
         <h2 className="text-lg font-semibold text-black mt-6">2. Eligibility for Return</h2>
@@ -49,6 +50,9 @@ export default function ReturnPolicyPage() {
         <ul className="list-disc pl-6 space-y-2">
           <li>Wallet credits can be used for future purchases on our platform.</li>
           <li>
+            Refunds for cancelled prepaid orders are also credited to your Khush Wallet.
+          </li>
+          <li>
             No cash refund or bank transfer will be provided unless required under applicable law.
           </li>
         </ul>
@@ -65,7 +69,7 @@ export default function ReturnPolicyPage() {
         <h2 className="text-lg font-semibold text-black mt-6">5. Return Process</h2>
         <p>To initiate a return:</p>
         <ul className="list-disc pl-6 space-y-2">
-          <li>Contact our customer support team within 7 days of delivery.</li>
+          <li>Contact our customer support team within 4 days of delivery.</li>
           <li>Share your order number and reason for return.</li>
           <li>
             Our team will arrange pickup (where service is available) or guide you through the

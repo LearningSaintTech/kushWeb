@@ -51,7 +51,7 @@ export default function OrderCancelledPage() {
       message={
         isCod
           ? 'This order item has been cancelled successfully.'
-          : 'Your refund coupon will be added to your Coupons section within 24 hours.'
+          : 'The amount paid for this item will be credited to your Khush Wallet.'
       }
       dataAttrs={{
         'data-order-id': orderId,
@@ -69,10 +69,10 @@ export default function OrderCancelledPage() {
         </Link>
         {!isCod ? (
           <Link
-            to={ROUTES.COUPONS}
+            to={ROUTES.WALLET}
             className="flex min-h-11 flex-1 items-center justify-center border border-black px-6 text-xs font-semibold uppercase tracking-[0.15em] text-black transition hover:bg-gray-50"
           >
-            View coupons
+            View wallet
           </Link>
         ) : (
           <Link

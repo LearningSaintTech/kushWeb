@@ -2886,8 +2886,8 @@ export default function TrackOrderPage() {
                             Refund method
                           </p>
                           <p className="text-sm font-normal text-gray-600 leading-relaxed">
-                            Refunds may be issued as coupons or other methods
-                            according to the store&apos;s refund policy.
+                            Any amount paid online is refunded to your Khush
+                            Wallet.
                           </p>
                         </div>
                       </>
@@ -2950,14 +2950,14 @@ export default function TrackOrderPage() {
                     ) : (
                       <>
                         <p className="text-sm text-gray-600">
-                          The refund coupon will be added to your Coupons
-                          section within 24 hours.
+                          The amount paid for this item will be credited to
+                          your Khush Wallet.
                         </p>
                         <Link
-                          to={ROUTES.COUPONS}
+                          to={ROUTES.WALLET}
                           className="mt-4 inline-block text-sm font-semibold uppercase text-black hover:underline"
                         >
-                          View coupons
+                          View wallet
                         </Link>
                       </>
                     )}
@@ -3117,7 +3117,7 @@ export default function TrackOrderPage() {
                         ) : null}
                         <p>
                           Returns must be raised within{" "}
-                          {returnPolicy.maxReturnTimeInDays || 7} days of delivery.
+                          {returnPolicy.maxReturnTimeInDays || 4} days of delivery.
                           Refunds are processed to your Khush wallet after quality
                           check.
                         </p>
@@ -3229,7 +3229,7 @@ export default function TrackOrderPage() {
                     exchangeQuantity,
                     currentItemQuantity,
                   );
-                  const maxDays = exchangePolicy?.maxExchangeTimeInDays ?? 3;
+                  const maxDays = exchangePolicy?.maxExchangeTimeInDays ?? 4;
                   const maxLimit = exchangePolicy?.maxExchangeLimit ?? 1;
                   return (
                     <>

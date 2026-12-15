@@ -54,7 +54,7 @@ function splitReturnPolicyBullets(text) {
 }
 
 const DEFAULT_RETURN_POLICY_DESCRIPTION =
-  "Returns must be raised within 7 days of delivery. Items must be unused, unwashed, undamaged, and have their original tags attached. Once the returned product is received, it will undergo a quality check by Khush personnel. The return will be approved only if the product satisfies all return eligibility and quality-check requirements. After successful quality-check approval, the refund amount will be credited within 7 days through the applicable payment or refund method.";
+  "Returns and exchanges must be raised within 4 days of delivery. Items must be unused, unwashed, undamaged, and have their original tags attached. Once the returned product is received, it will undergo a quality check by Khush personnel. The return will be approved only if the product satisfies all return eligibility and quality-check requirements. After successful quality-check approval, the refund amount will be credited to your Khush Wallet within 7 days.";
 
 const isDev = Boolean(import.meta.env?.DEV || isLoggingEnabled());
 

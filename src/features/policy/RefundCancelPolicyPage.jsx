@@ -47,8 +47,8 @@ export default function RefundCancelPolicyPage() {
         </h2>
 
         <p>
-          Refunds and cancellations are available for items returned in
-          original condition within the specified return window.
+          Returns and exchanges are available for items in original
+          condition within 4 days of delivery.
         </p>
 
         <h2 className="text-lg font-semibold text-black mt-6">
@@ -58,7 +58,8 @@ export default function RefundCancelPolicyPage() {
         <p>
           Contact our support team with your order number and reason for
           refund or cancellation. We will process eligible requests within
-          5–7 business days.
+          5–7 business days. All refunds are credited to your Khush Wallet,
+          which you can use for future purchases.
         </p>
 
         <h2 className="text-lg font-semibold text-black mt-6">
@@ -66,8 +67,10 @@ export default function RefundCancelPolicyPage() {
         </h2>
 
         <p>
-          Orders can be cancelled free of charge before shipment.
-          Once shipped, our standard return and refund policy applies.
+          Orders can be cancelled free of charge before shipment. Any
+          amount paid online for a cancelled item is credited to your
+          Khush Wallet. Once shipped, our standard return and refund
+          policy applies.
         </p>
 
       </PolicyPageLayout>

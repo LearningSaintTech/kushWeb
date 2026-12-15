@@ -49,8 +49,8 @@ export default function PaymentEarningPolicyContent() {
           <StepCard
             n="3"
             title="Verify Commission"
-            body="Commission settles once delivery is complete and the 15-day return and exchange window has closed."
-            tag="15-Day Return Window"
+            body="Commission settles once delivery is complete and the 4-day return and exchange window has closed."
+            tag="4-Day Return Window"
           />
           <StepCard
             n="4"
