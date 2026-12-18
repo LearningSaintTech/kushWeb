@@ -16,7 +16,7 @@ export const ORDER_LINKED_ISSUES = new Set([
   'SIZE_ISSUE',
 ])
 
-export const ACTIVE_STATUSES = new Set(['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED'])
+export const ACTIVE_STATUSES = new Set(['BOT', 'OPEN', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_CUSTOMER', 'RESOLVED'])
 
 export const MAX_CHAT_IMAGES = 5
 export const MAX_CHAT_VIDEOS = 2
@@ -79,4 +79,62 @@ export function statusLabel(status) {
     .replace(/_/g, ' ')
     .toLowerCase()
     .replace(/\b\w/g, (c) => c.toUpperCase())
+}
+
+/** Rating buttons look like "__rate_4__". */
+export const RATE_VALUE = /^__rate_([1-5])__$/
+
+/**
+ * Header line for the customer's chat: who is on the other side right now.
+ * @returns {{ label: string, dot: string }}
+ */
+export function conversationState(ticket, agentName) {
+  const status = String(ticket?.status || '').toUpperCase()
+  switch (status) {
+    case 'BOT':
+      return { label: 'AI assistant · replies instantly', dot: 'bg-sky-400' }
+    case 'OPEN': {
+      const pos = Number(ticket?.queuePosition)
+      return {
+        label: pos > 0 ? `Waiting for an agent · #${pos} in queue` : 'Waiting for an agent',
+        dot: 'bg-amber-400',
+      }
+    }
+    case 'ASSIGNED':
+    case 'IN_PROGRESS':
+      return { label: `${agentName || 'Support agent'} is helping you`, dot: 'bg-emerald-500' }
+    case 'WAITING_CUSTOMER':
+      return { label: `${agentName || 'Support agent'} is waiting for your reply`, dot: 'bg-emerald-500' }
+    case 'RESOLVED':
+      return { label: 'Resolved · write again if you need more help', dot: 'bg-zinc-400' }
+    case 'CLOSED':
+      return { label: 'Closed', dot: 'bg-zinc-500' }
+    default:
+      return { label: 'Help center', dot: 'bg-zinc-400' }
+  }
+}
+
+/** Agent name from the "Asha has joined the chat" system line, newest first. */
+export function agentNameFromMessages(messages = []) {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const m = messages[i]
+    if (String(m?.senderType || '').toUpperCase() !== 'SYSTEM') continue
+    const hit = /^(.+?) has joined the chat/i.exec(String(m.message || ''))
+    if (hit) return hit[1].trim()
+  }
+  return null
+}
+
+/** Merge message lists by _id, oldest first. */
+export function mergeMessages(current = [], incoming = []) {
+  const map = new Map()
+  for (const m of [...current, ...incoming]) {
+    if (!m?._id) continue
+    map.set(String(m._id), { ...(map.get(String(m._id)) || {}), ...m })
+  }
+  return [...map.values()].sort((a, b) => {
+    const ta = new Date(a.createdAt || 0).getTime()
+    const tb = new Date(b.createdAt || 0).getTime()
+    return ta - tb || String(a._id).localeCompare(String(b._id))
+  })
 }

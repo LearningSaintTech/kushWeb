@@ -145,6 +145,72 @@ export const supportTicketService = {
     }
   },
 
+  /** The customer's open conversation (AI or agent), or null. */
+  async getCurrentConversation() {
+    try {
+      const res = await apiClient.get(`${BASE}/conversation/current`)
+      return unwrap(res)?.ticket || null
+    } catch (err) {
+      throw new Error(getApiErrorMessage(err, 'Failed to load your chat'))
+    }
+  },
+
+  /**
+   * Send a message on the customer's conversation (starts one if none is open).
+   * Button taps send the option value (e.g. "__human__"); the server stores the label.
+   * @param {{ message?: string, images?: File[], videos?: File[], files?: File[],
+   *   context?: { orderId?: string, itemId?: string, sku?: string, issueType?: string } }} payload
+   * @returns {Promise<{ ticket: object, message: object, botMessage: object|null, created: boolean }>}
+   */
+  async sendConversationMessage(payload = {}) {
+    const { message, images, videos } = normalizeSendPayload(payload)
+    const ctx = payload?.context || {}
+    const fields = {
+      message: message.trim(),
+      channel: 'WEB',
+      orderId: ctx.orderId,
+      itemId: ctx.itemId,
+      sku: ctx.sku,
+      issueType: ctx.issueType,
+    }
+    try {
+      if (images.length || videos.length) {
+        const formData = new FormData()
+        Object.entries(fields).forEach(([key, value]) => {
+          if (value !== undefined && value !== null && value !== '') formData.append(key, value)
+        })
+        appendMediaToFormData(formData, { images, videos })
+        const res = await apiClient.post(`${BASE}/conversation`, formData)
+        return unwrap(res)
+      }
+      const body = Object.fromEntries(
+        Object.entries(fields).filter(([, value]) => value !== undefined && value !== null && value !== ''),
+      )
+      const res = await apiClient.post(`${BASE}/conversation`, body)
+      return unwrap(res)
+    } catch (err) {
+      throw new Error(getApiErrorMessage(err, 'Failed to send message'))
+    }
+  },
+
+  async requestHuman(id) {
+    try {
+      const res = await apiClient.post(`${BASE}/${id}/human`)
+      return unwrap(res)?.ticket || null
+    } catch (err) {
+      throw new Error(getApiErrorMessage(err, 'Could not connect you to our team'))
+    }
+  },
+
+  async rateConversation(id, { rating, comment } = {}) {
+    try {
+      const res = await apiClient.post(`${BASE}/${id}/rate`, { rating, comment })
+      return unwrap(res)
+    } catch (err) {
+      throw new Error(getApiErrorMessage(err, 'Could not save your rating'))
+    }
+  },
+
   async closeTicket(id) {
     try {
       const res = await apiClient.post(`${BASE}/${id}/close`)

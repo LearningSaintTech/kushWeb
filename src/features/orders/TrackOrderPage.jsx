@@ -1,7 +1,7 @@
 ﻿import { useState, useEffect, useRef } from "react";
 import { debugLog } from '../../utils/debugLog.js';
 import { useSelector } from "react-redux";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../app/context/AuthContext";
 import { useSupportChat } from "../../app/context/SupportChatContext";
 import { orderService } from "../../services/order.service.js";
@@ -1028,6 +1028,9 @@ function isExchangeInProgress(exchange) {
 export default function TrackOrderPage() {
   const { orderId, itemId } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Which actions this line allows right now; filled in during render, read by the ?action effect.
+  const actionGateRef = useRef({ cancel: false, exchange: false, return: false });
   const { user, isAuthenticated } = useAuth();
   const { openSupportChat } = useSupportChat();
   const pincodeRedux = useSelector((s) => s?.location?.pincode) ?? null;
@@ -1688,6 +1691,21 @@ export default function TrackOrderPage() {
     }
   };
 
+  // Support chat links (?action=return|exchange|cancel) open the matching form once the
+  // order has loaded — only when that action is allowed for this line. The param is then cleared.
+  useEffect(() => {
+    const action = String(searchParams.get("action") || "").toLowerCase();
+    if (!action || loading || !data) return;
+    const gate = actionGateRef.current || {};
+    if (action === "cancel" && gate.cancel) openCancelModal();
+    else if (action === "exchange" && gate.exchange) openExchangeModal();
+    else if (action === "return" && gate.return) openReturnModal();
+    const next = new URLSearchParams(searchParams);
+    next.delete("action");
+    setSearchParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, loading, data, activeReturn]);
+
   if (!isAuthenticated) {
     return (
       <div className="min-h-screen bg-gray-100 pt-24 pb-12">
@@ -1829,6 +1847,11 @@ export default function TrackOrderPage() {
     !exchangeInProgress &&
     !returnInProgress &&
     currentStatus === "DELIVERED";
+  actionGateRef.current = {
+    cancel: showCancelOrderButton,
+    exchange: showExchangeButton,
+    return: showReturnButton,
+  };
   const returnPickupTracking = getReturnPickupTracking(activeReturn);
   const returnCarrierRaw =
     activeReturn?.shadowfax?.returnPickup?.status ||
@@ -2111,8 +2134,10 @@ export default function TrackOrderPage() {
                       supportIssueType = "DELIVERY";
                     }
                     openSupportChat({
-                      orderId,
+                      // The backend matches the order by its number (ORD-…) and the line by itemId + sku.
+                      orderId: data.orderId || orderId,
                       itemId: resolvedItemId,
+                      sku: data?.sku || data?.item?.variant?.sku || data?.item?.sku || undefined,
                       orderCode: orderNo,
                       productName: name,
                       issueType: supportIssueType,
