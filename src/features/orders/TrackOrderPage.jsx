@@ -1031,6 +1031,8 @@ export default function TrackOrderPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   // Which actions this line allows right now; filled in during render, read by the ?action effect.
   const actionGateRef = useRef({ cancel: false, exchange: false, return: false });
+  // Opened from a support chat link (?action=...): the requested form must not be covered by the review pop-up.
+  const openedForActionRef = useRef(Boolean(searchParams.get("action")));
   const { user, isAuthenticated } = useAuth();
   const { openSupportChat } = useSupportChat();
   const pincodeRedux = useSelector((s) => s?.location?.pincode) ?? null;
@@ -1212,7 +1214,8 @@ export default function TrackOrderPage() {
           setReviewRating(5);
           setReviewText("");
           // Auto-open review modal when delivered and user has not posted a review yet
-          setReviewModalOpen(true);
+          // (skipped when the page was opened for a return/exchange/cancel form).
+          if (!openedForActionRef.current) setReviewModalOpen(true);
         }
       })
       .catch((err) => {
