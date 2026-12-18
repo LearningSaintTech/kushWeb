@@ -1,4 +1,5 @@
 import { createBrowserRouter, RouterProvider } from 'react-router-dom'
+import { registerRouter } from './appNavigate'
 import MainLayout from '../../shared/layout/MainLayout'
 import { HomePage } from '../../features/home'
 import { CartPage } from '../../features/cart'
@@ -103,6 +104,7 @@ const router = createBrowserRouter([
   { path: 'go/:id', element: <ProductShareLinkPage /> },
   { path: 'r/:code', element: <TrackedLinkRedirectPage /> },
 ])
+registerRouter(router)
 
 export default function Routes() {
   return <RouterProvider router={router} />

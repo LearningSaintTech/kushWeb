@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { appNavigate } from '../../app/routes/appNavigate'
 import { useAuth } from '../../app/context/AuthContext'
 import { supportTicketService } from '../../services/supportTicket.service.js'
 import botAvatar from '../../assets/temporary/Avatar.svg'
@@ -148,7 +148,7 @@ function MessageBubble({ m, activeOptions, ticket, busy, onOption, onRate }) {
 
 export default function SupportChat({ variant = 'modal', open = true, onClose, initialContext = null }) {
   const { isAuthenticated, authChecked, openAuthModal } = useAuth()
-  const navigate = useNavigate()
+  const navigate = appNavigate
   const isModal = variant === 'modal'
   const enabled = authChecked && isAuthenticated && (!isModal || open)
 
