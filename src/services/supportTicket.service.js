@@ -156,9 +156,11 @@ export const supportTicketService = {
   },
 
   /**
-   * Send a message on the customer's conversation (starts one if none is open).
+   * Send a message on a conversation (`ticketId`), or start a separate one (`newIssue`).
+   * With neither, the server uses the latest open chat, or starts one.
    * Button taps send the option value (e.g. "__human__"); the server stores the label.
    * @param {{ message?: string, images?: File[], videos?: File[], files?: File[],
+   *   ticketId?: string|null, newIssue?: boolean,
    *   context?: { orderId?: string, itemId?: string, sku?: string, issueType?: string } }} payload
    * @returns {Promise<{ ticket: object, message: object, botMessage: object|null, created: boolean }>}
    */
@@ -172,6 +174,8 @@ export const supportTicketService = {
       itemId: ctx.itemId,
       sku: ctx.sku,
       issueType: ctx.issueType,
+      ticketId: payload?.newIssue ? undefined : payload?.ticketId,
+      newIssue: payload?.newIssue ? 'true' : undefined,
     }
     try {
       if (images.length || videos.length) {

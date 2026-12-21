@@ -4,15 +4,16 @@ import { useAuth } from '../../app/context/AuthContext'
 import { supportTicketService } from '../../services/supportTicket.service.js'
 import botAvatar from '../../assets/temporary/Avatar.svg'
 import {
+  CHAT_STATE,
   MAX_CHAT_IMAGES,
   MAX_CHAT_VIDEOS,
   RATE_VALUE,
   conversationState,
   formatChatTime,
   isAllowedChatMediaFile,
+  isLiveChat,
   isVideoFile,
   revokeObjectUrls,
-  statusLabel,
 } from './supportShared'
 import {
   AttachIcon,
@@ -25,14 +26,14 @@ import {
 import { useSupportConversation } from './useSupportConversation'
 
 const INTRO =
-  'Hi! I’m the Khush assistant. Ask about an order, a return or exchange, or a refund — or talk to our team.'
+  'Hi! I’m the Khush assistant. Ask about an order, a return or exchange, or a refund, and I’ll sort it out.'
+const INTRO_NEW = 'What’s the new issue? Your other chats stay open.'
 
 /** Starter chips before a conversation exists (the AI understands these texts). */
 const STARTERS = [
   { label: 'Where is my order?', value: 'Where is my order?' },
   { label: 'Return / exchange', value: 'I want to return or exchange' },
   { label: 'Refund status', value: 'Refund status' },
-  { label: 'Talk to a person', value: '__human__' },
 ]
 
 const draftKey = (ticketId) => `khush-support-draft:${ticketId || 'new'}`
@@ -153,10 +154,9 @@ export default function SupportChat({ variant = 'modal', open = true, onClose, i
   const enabled = authChecked && isAuthenticated && (!isModal || open)
 
   const convo = useSupportConversation({ enabled })
-  const { ticket, messages, hasOlder, loading, loadingOlder, sending, error, setError, agentName } = convo
+  const { ticket, messages, hasOlder, loading, loadingOlder, sending, error, setError, agentName, chats, others, unreadElsewhere } = convo
 
   const [view, setView] = useState('chat') // chat | list | past
-  const [pastTickets, setPastTickets] = useState([])
   const [pastLoading, setPastLoading] = useState(false)
   const [pastTicket, setPastTicket] = useState(null)
   const [pastMessages, setPastMessages] = useState([])
@@ -179,6 +179,24 @@ export default function SupportChat({ variant = 'modal', open = true, onClose, i
     setContext(initialContext || null)
     setView('chat')
   }, [initialContext, open, isModal])
+
+  // Opened from another order than the chat on screen: use that order's chat, or start one.
+  const routedContextRef = useRef(null)
+  useEffect(() => {
+    if (!context || !ticket || loading || routedContextRef.current === context) return
+    routedContextRef.current = context
+    const code = context.orderCode || context.orderId
+    if (!code || !ticket.orderCode || String(ticket.orderCode) === String(code)) return
+    convo
+      .loadChats()
+      .catch(() => [])
+      .then((rows) => {
+        const match = rows.find((c) => isLiveChat(c) && String(c.orderCode) === String(code))
+        if (match) convo.openConversation(match._id)
+        else convo.startNew()
+      })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [context, ticket, loading])
 
   // Draft per conversation survives closing the widget.
   useEffect(() => {
@@ -216,6 +234,12 @@ export default function SupportChat({ variant = 'modal', open = true, onClose, i
     }
     return null
   }, [messages])
+
+  // Open chats first, then the latest.
+  const sortedChats = useMemo(() => {
+    const at = (t) => new Date(t.lastMessageAt || t.updatedAt || t.createdAt || 0).getTime()
+    return [...chats].sort((a, b) => Number(isLiveChat(b)) - Number(isLiveChat(a)) || at(b) - at(a))
+  }, [chats])
 
   const canSend = (input.trim().length > 0 || pendingMedia.length > 0) && !sending
 
@@ -339,22 +363,35 @@ export default function SupportChat({ variant = 'modal', open = true, onClose, i
     await convo.loadOlder()
   }
 
+  const { loadChats } = convo
   const openPastList = useCallback(async () => {
     setView('list')
     setPastLoading(true)
     try {
-      const data = await supportTicketService.listTickets({ limit: 30 })
-      setPastTickets(data?.tickets || [])
+      await loadChats()
     } catch (err) {
-      setError(err?.message || 'Could not load your past chats')
+      setError(err?.message || 'Could not load your chats')
     } finally {
       setPastLoading(false)
     }
-  }, [setError])
+  }, [setError, loadChats])
+
+  const startNewIssue = () => {
+    setContext(null)
+    convo.startNew()
+    setView('chat')
+  }
 
   const openPast = async (t) => {
     if (ticketId && String(t._id) === ticketId) {
       setView('chat')
+      return
+    }
+    // Anything not closed can be continued.
+    if (upper(t.status) !== 'CLOSED') {
+      setContext(null)
+      setView('chat')
+      await convo.openConversation(t._id)
       return
     }
     setPastTicket(t)
@@ -375,7 +412,7 @@ export default function SupportChat({ variant = 'modal', open = true, onClose, i
     : 'mx-auto flex min-h-[70vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-zinc-200 bg-white shadow-sm'
 
   const showLogin = authChecked && !isAuthenticated
-  const headerState = showLogin ? { label: 'Help center', dot: 'bg-zinc-400' } : view === 'chat' ? state : { label: 'Your past chats', dot: 'bg-zinc-400' }
+  const headerState = showLogin ? { label: 'Help center', dot: 'bg-zinc-400' } : view === 'chat' ? state : { label: 'Your chats', dot: 'bg-zinc-400' }
 
   return (
     <>
@@ -408,7 +445,8 @@ export default function SupportChat({ variant = 'modal', open = true, onClose, i
                 onClick={openPastList}
                 className="whitespace-nowrap rounded-lg border border-white/30 px-2 py-1 text-[11px] font-medium text-white"
               >
-                Past chats
+                My chats{others.length ? ` (${others.length + (ticket && isLiveChat(ticket) ? 1 : 0)})` : ''}
+                {unreadElsewhere ? <span className="ml-1.5 inline-block h-2 w-2 rounded-full bg-rose-500" aria-label="New reply in another chat" /> : null}
               </button>
             ) : null}
             {!showLogin && view !== 'chat' ? (
@@ -456,10 +494,17 @@ export default function SupportChat({ variant = 'modal', open = true, onClose, i
           {enabled && view === 'list' ? (
             <div className="space-y-3">
               {pastLoading ? <p className="text-center text-sm text-zinc-500">Loading…</p> : null}
-              {!pastLoading && !pastTickets.length ? (
-                <p className="text-center text-sm text-zinc-500">No past chats yet.</p>
+              {!pastLoading ? (
+                <button
+                  type="button"
+                  onClick={startNewIssue}
+                  className="w-full rounded-xl bg-black px-3 py-2.5 text-sm font-semibold text-white"
+                >
+                  + New issue
+                </button>
               ) : null}
-              {pastTickets.map((t) => (
+              {!pastLoading && !chats.length ? <p className="text-center text-sm text-zinc-500">No chats yet.</p> : null}
+              {sortedChats.map((t) => (
                 <button
                   key={t._id}
                   type="button"
@@ -467,12 +512,22 @@ export default function SupportChat({ variant = 'modal', open = true, onClose, i
                   className="w-full rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-left transition hover:border-zinc-300"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs text-zinc-500">{t.ticketNumber}</span>
-                    <span className="rounded-full bg-zinc-200 px-2 py-0.5 text-[10px] font-semibold capitalize text-zinc-700">
-                      {upper(t.status) === 'BOT' ? 'assistant' : statusLabel(t.status)}
+                    <span className="truncate text-xs text-zinc-500">{t.orderCode || t.ticketNumber}</span>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        isLiveChat(t) ? 'bg-emerald-100 text-emerald-800' : 'bg-zinc-200 text-zinc-700'
+                      }`}
+                    >
+                      {CHAT_STATE[upper(t.status)] || 'Chat'}
                     </span>
                   </div>
-                  <p className="mt-1 line-clamp-1 text-sm font-semibold text-zinc-900">{t.subject}</p>
+                  <p className="mt-1 line-clamp-1 text-sm font-semibold text-zinc-900">
+                    {t.subject}
+                    {Number(t.unreadCustomerCount) > 0 && isLiveChat(t) ? (
+                      <span className="ml-2 inline-block rounded-full bg-rose-500 px-1.5 text-[10px] font-bold text-white">{t.unreadCustomerCount}</span>
+                    ) : null}
+                  </p>
+                  {t.lastMessage ? <p className="mt-0.5 line-clamp-1 text-xs text-zinc-600">{t.lastMessage}</p> : null}
                   <p className="mt-1 text-[11px] text-zinc-500">{formatChatTime(t.updatedAt || t.createdAt)}</p>
                 </button>
               ))}
@@ -485,7 +540,7 @@ export default function SupportChat({ variant = 'modal', open = true, onClose, i
                 <p className="font-mono text-xs text-zinc-500">{pastTicket.ticketNumber}</p>
                 <p className="mt-1 text-sm font-semibold text-zinc-900">{pastTicket.subject}</p>
                 <TicketMediaBlock images={pastTicket.images} videos={pastTicket.videos} />
-                <p className="mt-1 text-[11px] text-zinc-500">This chat is finished. Write in the main chat if you need more help.</p>
+                <p className="mt-1 text-[11px] text-zinc-500">This chat is closed. Start a new issue if you need more help.</p>
               </div>
               {pastMessages.map((m) => (
                 <MessageBubble key={m._id} m={m} activeOptions={false} ticket={pastTicket} busy onOption={() => {}} onRate={() => {}} />
@@ -499,7 +554,7 @@ export default function SupportChat({ variant = 'modal', open = true, onClose, i
                 <div className="space-y-3">
                   <div className="flex justify-start">
                     <div className="max-w-[88%] rounded-2xl rounded-bl-md bg-zinc-100 px-4 py-2.5 text-sm leading-relaxed text-zinc-900">
-                      <p>{INTRO}</p>
+                      <p>{others.length ? INTRO_NEW : INTRO}</p>
                       <OptionButtons options={STARTERS} disabled={sending} onPick={(o) => sendText(o.value)} />
                     </div>
                   </div>
@@ -566,15 +621,16 @@ export default function SupportChat({ variant = 'modal', open = true, onClose, i
               </div>
             ) : null}
 
-            {status === 'BOT' ? (
-              <div className="mb-2 flex justify-end">
+            {ticket && !isClosed && !['BOT', ''].includes(status) ? (
+              <div className="mb-2 flex items-center justify-between gap-2 text-[11px]">
+                <span className="text-zinc-500">Need help with something else?</span>
                 <button
                   type="button"
                   disabled={sending}
-                  onClick={() => convo.requestHuman()}
-                  className="text-[11px] font-semibold text-black underline disabled:opacity-50"
+                  onClick={startNewIssue}
+                  className="rounded-full border border-black px-2.5 py-1 font-semibold text-black disabled:opacity-50"
                 >
-                  Talk to a person
+                  + New issue
                 </button>
               </div>
             ) : null}

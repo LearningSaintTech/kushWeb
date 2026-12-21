@@ -18,6 +18,21 @@ export const ORDER_LINKED_ISSUES = new Set([
 
 export const ACTIVE_STATUSES = new Set(['BOT', 'OPEN', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_CUSTOMER', 'RESOLVED'])
 
+/** Still being worked on (a resolved chat can be reopened by writing in it, but is done). */
+export const isLiveChat = (t) =>
+  ['BOT', 'OPEN', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_CUSTOMER'].includes(String(t?.status || '').toUpperCase())
+
+/** Short, customer-friendly state for the "My chats" list. */
+export const CHAT_STATE = {
+  BOT: 'Assistant',
+  OPEN: 'Waiting for our team',
+  ASSIGNED: 'With our team',
+  IN_PROGRESS: 'With our team',
+  WAITING_CUSTOMER: 'Needs your reply',
+  RESOLVED: 'Resolved',
+  CLOSED: 'Closed',
+}
+
 export const MAX_CHAT_IMAGES = 5
 export const MAX_CHAT_VIDEOS = 2
 
