@@ -8,6 +8,7 @@ import CommunityAppRedirect from '../components/CommunityAppRedirect.jsx'
 import MadeInIndiaMarquee from '../components/MadeInIndiaMarquee'
 import FoldScrollSafety from '../components/FoldScrollSafety'
 import AuthModal from '../../features/auth/AuthModal'
+import DobPromptModal from '../../features/auth/DobPromptModal'
 import { trackPageView, trackPixelPageView, trackRouteChange, captureUtmFromUrl } from '../../analytics'
 import { useSupportChat } from '../../app/context/SupportChatContext'
 import chatFabImage from '../../assets/images/chat-fab.svg'
@@ -81,6 +82,7 @@ function MainLayout() {
         </>
       ) : null}
       <AuthModal />
+      <DobPromptModal />
       <CommunityAppRedirect />
     </div>
   );
