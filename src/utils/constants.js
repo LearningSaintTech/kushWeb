@@ -145,6 +145,8 @@ export function getSectionExplorePath(sectionId) {
 }
 
 /** Build order track URL: getOrderTrackPath('ORD-123', 'itemId') => '/orders/track/ORD-123/itemId' */
-export function getOrderTrackPath(orderId, itemId) {
-  return orderId && itemId ? `/orders/track/${orderId}/${itemId}` : ROUTES.ORDERS
+// sku names the size when an order has the same product twice.
+export function getOrderTrackPath(orderId, itemId, sku = null) {
+  const query = sku ? `?sku=${encodeURIComponent(sku)}` : ''
+  return orderId && itemId ? `/orders/track/${orderId}/${itemId}${query}` : ROUTES.ORDERS
 }

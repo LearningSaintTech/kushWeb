@@ -1029,6 +1029,8 @@ export default function TrackOrderPage() {
   const { orderId, itemId } = useParams();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  // Which size this page is about, when the order has the same product twice.
+  const lineSku = searchParams.get("sku") || null;
   // Which actions this line allows right now; filled in during render, read by the ?action effect.
   const actionGateRef = useRef({ cancel: false, exchange: false, return: false });
   // Opened from a support chat link (?action=...): the requested form must not be covered by the review pop-up.
@@ -1106,7 +1108,7 @@ export default function TrackOrderPage() {
   const userName = user?.name || user?.firstName || "Customer";
   const currentUserId = user?._id || user?.id || user?.userId;
 
-  const loadActiveReturnForItem = (orderIdVal, itemIdVal) => {
+  const loadActiveReturnForItem = (orderIdVal, itemIdVal, skuVal = lineSku) => {
     if (!orderIdVal || !itemIdVal) {
       setActiveReturn(null);
       return Promise.resolve(null);
@@ -1121,7 +1123,8 @@ export default function TrackOrderPage() {
           const rowItemId = String(row?.item?.itemId || row?.itemId || "");
           return (
             rowOrderId === String(orderIdVal) &&
-            rowItemId === String(itemIdVal)
+            rowItemId === String(itemIdVal) &&
+            (!skuVal || !row?.item?.sku || row.item.sku === skuVal)
           );
         });
         setActiveReturn(match || null);
@@ -1157,13 +1160,13 @@ export default function TrackOrderPage() {
     }
     debugLog("[TrackOrder] REQ getOrderItemById", { orderId, itemId });
     orderService
-      .getOrderItemById(orderId, itemId)
+      .getOrderItemById(orderId, itemId, lineSku)
       .then((res) => {
         debugLog("[TrackOrder] RES getOrderItemById", res?.data);
         const payload = res?.data?.data ?? res?.data;
         setData(payload);
         setSelectedCancelItemId(payload?.itemId ?? null);
-        setSelectedCancelSku(payload?.sku ?? null);
+        setSelectedCancelSku(payload?.sku ?? payload?.item?.sku ?? null);
         // After we know the item and status, try loading existing review (if any)
         const status = (payload?.status || "").toUpperCase();
         const resolvedItemId = payload?.itemId ?? itemId;
@@ -1172,7 +1175,7 @@ export default function TrackOrderPage() {
         } else {
           setReview(null);
         }
-        loadActiveReturnForItem(orderId, resolvedItemId ?? itemId);
+        loadActiveReturnForItem(orderId, resolvedItemId ?? itemId, payload?.sku || payload?.item?.sku || lineSku);
       })
       .catch((err) => {
         debugLog(
@@ -1187,7 +1190,7 @@ export default function TrackOrderPage() {
       })
       .finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthenticated, orderId, itemId, currentUserId]);
+  }, [isAuthenticated, orderId, itemId, lineSku, currentUserId]);
 
   // Helper to load current user's review for an item
   const loadUserReviewForItem = (resolvedItemId, currentUserIdVal) => {
@@ -1377,7 +1380,7 @@ export default function TrackOrderPage() {
     setPolicyAccepted(false);
     setCancelStep(1);
     setSelectedCancelItemId(data?.itemId ?? null);
-    setSelectedCancelSku(data?.sku ?? null);
+    setSelectedCancelSku(data?.sku ?? data?.item?.sku ?? null);
     // When policy is loaded, default to its first reason; otherwise fallback.
     const reasons = (cancelPolicy?.cancellationReasons || []).filter(Boolean);
     setCancelReason((reasons[0] || FALLBACK_CANCEL_REASONS[0]) ?? "");
@@ -1388,7 +1391,7 @@ export default function TrackOrderPage() {
     setCancelError(null);
     if (cancelStep === 3) {
       orderService
-        .getOrderItemById(orderId, itemId)
+        .getOrderItemById(orderId, itemId, lineSku)
         .then((res) => {
           const payload = res?.data?.data ?? res?.data;
           setData(payload);
@@ -1460,7 +1463,7 @@ export default function TrackOrderPage() {
     setReturnImages([]);
     if (wasSuccess) {
       orderService
-        .getOrderItemById(orderId, itemId)
+        .getOrderItemById(orderId, itemId, lineSku)
         .then((res) => {
           const payload = res?.data?.data ?? res?.data;
           setData(payload);
@@ -1496,6 +1499,7 @@ export default function TrackOrderPage() {
           {
             orderId,
             itemId: data?.itemId ?? itemId,
+            sku: data?.sku || data?.item?.sku || lineSku || undefined,
             reason: returnReasonKey,
             description: returnDescription,
           },
@@ -1557,7 +1561,7 @@ export default function TrackOrderPage() {
     setExchangeError(null);
     if (wasSuccess) {
       orderService
-        .getOrderItemById(orderId, itemId)
+        .getOrderItemById(orderId, itemId, lineSku)
         .then((res) => {
           const payload = res?.data?.data ?? res?.data;
           setData(payload);
@@ -1672,6 +1676,7 @@ export default function TrackOrderPage() {
           {
             orderId,
             itemId: selectedExchangeItemId,
+            sku: data?.sku || data?.item?.sku || lineSku || undefined,
             quantityToExchange: quantityToSend,
             reason: exchangeReason?.trim() || "Exchange requested",
             desiredSize: exchangeDesiredSize.trim() || undefined,
@@ -1806,7 +1811,9 @@ export default function TrackOrderPage() {
   const statusHistory = data.statusHistory || [];
   const otherItems = data.otherItemsInOrder || [];
   const currentItemIdStr = (data.itemId ?? itemId)?.toString();
-  const allBookedEntries = [{ item, itemId: data.itemId }].concat(
+  const allBookedEntries = [
+    { item, itemId: data.itemId, sku: data.sku || item.sku || null },
+  ].concat(
     otherItems.map((o) => ({
       item: {
         ...(o.item || {}),
@@ -1814,19 +1821,23 @@ export default function TrackOrderPage() {
         shortDescription: o.shortDescription,
       },
       itemId: o.itemId,
+      sku: o.sku || o.item?.sku || null,
     })),
   );
-  // Deduplicate by itemId so the same item does not appear twice
+  // Deduplicate by item + size so the same line does not appear twice
   const seenIds = new Set();
   const bookedItems = allBookedEntries.filter((entry) => {
-    const id = entry.itemId?.toString();
-    if (!id || seenIds.has(id)) return false;
+    if (!entry.itemId) return false;
+    const id = `${entry.itemId}|${entry.sku || ""}`;
+    if (seenIds.has(id)) return false;
     seenIds.add(id);
     return true;
   });
   // Other line items in the same order (exclude the item currently being tracked)
   const otherBookedItemsForList = bookedItems.filter(
-    (entry) => entry.itemId?.toString() !== currentItemIdStr,
+    (entry) =>
+      entry.itemId?.toString() !== currentItemIdStr ||
+      entry.sku !== bookedItems[0]?.sku,
   );
   const showBookedItemsSection = otherBookedItemsForList.length > 0;
   const isCancellable = data.isCancellable === true;
@@ -2669,9 +2680,9 @@ export default function TrackOrderPage() {
                 const it = entry.item || {};
                 const img = it.variant?.imageUrl ?? "";
                 const n = it.name || it.shortDescription || "-";
-                const trackPath = getOrderTrackPath(orderId, entry.itemId);
+                const trackPath = getOrderTrackPath(orderId, entry.itemId, entry.sku);
                 return (
-                  <li key={entry.itemId?.toString() || idx}>
+                  <li key={`${entry.itemId}-${entry.sku || idx}`}>
                     <Link
                       to={trackPath}
                       className="flex gap-4 items-center rounded-lg border border-transparent p-2 -m-2 transition-colors hover:bg-gray-50 hover:border-gray-200"

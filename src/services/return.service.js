@@ -18,6 +18,7 @@ export const returnService = {
     const form = new FormData();
     form.append('orderId', fields.orderId);
     form.append('itemId', fields.itemId);
+    if (fields.sku) form.append('sku', fields.sku);
     form.append('reason', fields.reason);
     if (fields.description != null && String(fields.description).trim()) {
       form.append('description', String(fields.description).trim());

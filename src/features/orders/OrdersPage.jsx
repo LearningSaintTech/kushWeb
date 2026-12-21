@@ -238,7 +238,7 @@ function OrdersPage() {
         productItemId: oi.productItemId,
         rawStatus: oi.status ?? oi.itemStatus,
         statusDisplay: sd,
-        trackPath: getOrderTrackPath(oi.orderId, oi.itemId),
+        trackPath: getOrderTrackPath(oi.orderId, oi.itemId, oi.sku || oi.item?.sku),
         name: item?.name,
         quantity: item?.quantity,
         imageUrl: item?.variant?.imageUrl,
@@ -428,7 +428,7 @@ function OrdersPage() {
                           </span>
                         )}
                         <Link
-                          to={getOrderTrackPath(oi.orderId, oi.itemId)}
+                          to={getOrderTrackPath(oi.orderId, oi.itemId, oi.sku || oi.item?.sku)}
                           className="block w-full bg-black text-white py-2 sm:py-2.5 px-3 sm:px-4 text-[11px] sm:text-xs font-semibold uppercase hover:bg-gray-800 transition-colors text-center"
                         >
                           {statusDisplay.type === 'exchange_replacement' ? 'Track replaced order' : 'View order'}
@@ -492,7 +492,7 @@ function OrdersPage() {
                         )}
                         {(statusDisplay.type === 'delivered' || statusDisplay.type === 'exchanged' || statusDisplay.type === 'exchange_process' || statusDisplay.type === 'cancelled' || isExchangeReplacement) && (
                           <Link
-                            to={getOrderTrackPath(oi.orderId, oi.itemId)}
+                            to={getOrderTrackPath(oi.orderId, oi.itemId, oi.sku || oi.item?.sku)}
                             className="block w-full mt-1 py-2 px-3 border border-gray-300 text-[11px] sm:text-xs font-semibold uppercase hover:bg-gray-50 transition-colors text-center"
                           >
                             {isExchangeReplacement ? 'Track replaced order' : statusDisplay.type === 'exchange_process' ? 'View exchange' : 'View order'}

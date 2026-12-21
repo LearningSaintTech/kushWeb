@@ -18,6 +18,7 @@ export const exchangeService = {
     const form = new FormData()
     form.append('orderId', fields.orderId)
     form.append('itemId', fields.itemId)
+    if (fields.sku) form.append('sku', fields.sku)
     form.append('quantityToExchange', String(fields.quantityToExchange))
     form.append('reason', fields.reason)
     if (fields.desiredSize != null && String(fields.desiredSize).trim()) {

@@ -44,7 +44,8 @@ export const orderService = {
   getOrderById: (orderId) => client.get(`${BASE}/${encodeURIComponent(orderId)}`),
 
   /** Get single order item. Backend: GET /order/items/:orderId/:itemId */
-  getOrderItemById: (orderId, itemId) => client.get(`${BASE}/items/${orderId}/${itemId}`),
+  getOrderItemById: (orderId, itemId, sku = null) =>
+    client.get(`${BASE}/items/${orderId}/${itemId}`, sku ? { params: { sku } } : undefined),
 
   /**
    * Download invoice PDF for an order item.
