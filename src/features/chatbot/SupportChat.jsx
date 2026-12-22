@@ -224,6 +224,8 @@ export default function SupportChat({ variant = 'modal', open = true, onClose, i
   const status = upper(ticket?.status)
   const state = conversationState(ticket, agentName)
   const isClosed = status === 'CLOSED'
+  // The assistant also answers while the customer waits in the queue, in chats it started.
+  const withAssistant = !ticket || status === 'BOT' || (status === 'OPEN' && Number(ticket.ai?.turns) > 0)
 
   // Buttons work only on the newest message that has them, and only until the customer answers.
   const activeOptionsId = useMemo(() => {
@@ -599,7 +601,7 @@ export default function SupportChat({ variant = 'modal', open = true, onClose, i
               {sending ? (
                 <div className="flex justify-start">
                   <div className="rounded-2xl rounded-bl-md bg-zinc-100 px-4 py-2.5 text-sm text-zinc-500">
-                    {status === 'BOT' || !ticket ? 'Assistant is typing…' : 'Sending…'}
+                    {withAssistant ? 'Assistant is typing…' : 'Sending…'}
                   </div>
                 </div>
               ) : null}
@@ -715,7 +717,7 @@ export default function SupportChat({ variant = 'modal', open = true, onClose, i
                     type="text"
                     value={input}
                     onChange={(e) => onInput(e.target.value)}
-                    placeholder={status === 'BOT' || !ticket ? 'Ask the assistant…' : 'Type a message…'}
+                    placeholder={status === 'OPEN' && withAssistant ? 'Ask me anything while you wait…' : withAssistant ? 'Ask the assistant…' : 'Type a message…'}
                     className="min-h-[48px] flex-1 rounded-full border border-zinc-200 px-5 py-3 text-sm outline-none focus:border-zinc-400"
                   />
                   <button
