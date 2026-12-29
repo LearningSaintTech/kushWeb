@@ -20,7 +20,8 @@ import Filter from "../../assets/temporary/filtericon.svg"
 import { trackEvent } from '../../analytics'
 import { listingBindOfferProps } from '../../utils/bindOffer.js'
 import { itemLaunchCardProps } from '../../utils/productLaunch.js'
-const DEFAULT_LIMIT = 12
+import { mixNewest, NEWEST_BLOCK } from '../../utils/newestMix.js'
+const DEFAULT_LIMIT = NEWEST_BLOCK
 
 /** Same chevron for category dropdowns and styled selects (outline, matches breadcrumb weight). */
 function DropdownChevron({ open, className = '' }) {
@@ -211,6 +212,7 @@ function SearchPage({ pageLabel, pageCategoryId } = {}) {
   const categoryFromUrl = searchParams.get('categoryId') || searchParams.get('category') || ''
   const subcategoryFromUrl = searchParams.get('subcategoryId') || searchParams.get('subcategory') || ''
   const qFromUrl = searchParams.get('q') || ''
+  const newestFirst = searchParams.get('sort') === 'newest'
   const filtersParam = searchParams.get('filters') || ''
   const filtersFromUrl = parseFiltersFromUrl(filtersParam)
 
@@ -534,8 +536,8 @@ function SearchPage({ pageLabel, pageCategoryId } = {}) {
   }, [sectionIdFromUrl, categoryFromUrl])
 
   const buildSearchKey = useCallback(
-    () => [sectionIdFromUrl, itemsOnlyFromUrl, qFromUrl, categoryFromUrl, subcategoryFromUrl, filtersParam, pincode].join('|'),
-    [sectionIdFromUrl, itemsOnlyFromUrl, qFromUrl, categoryFromUrl, subcategoryFromUrl, filtersParam, pincode]
+    () => [sectionIdFromUrl, itemsOnlyFromUrl, qFromUrl, categoryFromUrl, subcategoryFromUrl, filtersParam, pincode, newestFirst].join('|'),
+    [sectionIdFromUrl, itemsOnlyFromUrl, qFromUrl, categoryFromUrl, subcategoryFromUrl, filtersParam, pincode, newestFirst]
   )
 
   // Search API: page 1 = replace; page > 1 = append. listPage is internal (no URL page). Infinite scroll increments listPage.
@@ -568,6 +570,7 @@ function SearchPage({ pageLabel, pageCategoryId } = {}) {
         page: requestPage,
         limit: DEFAULT_LIMIT,
       }
+      if (newestFirst) params.sort = 'newest'
       if (qFromUrl.trim()) params.keyword = qFromUrl.trim()
       if (!itemsOnlyFromUrl && categoryFromUrl) params.categoryId = categoryFromUrl
       if (!itemsOnlyFromUrl && subcategoryFromUrl) params.subcategoryId = subcategoryFromUrl
@@ -631,7 +634,7 @@ function SearchPage({ pageLabel, pageCategoryId } = {}) {
       debugLog('[SearchPage] products search raw items:', rawItems)
       const pag = data?.pagination ?? null
       debugLog('[SearchPage] products search pagination:', pag)
-      const items = rawItems.map((item) =>
+      const items = (newestFirst ? mixNewest(rawItems) : rawItems).map((item) =>
         itemToCardProps(item, { preferredColors, colorOptions })
       )
 
@@ -663,7 +666,7 @@ function SearchPage({ pageLabel, pageCategoryId } = {}) {
       setLoading(false)
       setLoadingMore(false)
     }
-  }, [sectionIdFromUrl, qFromUrl, itemsOnlyFromUrl, categoryFromUrl, subcategoryFromUrl, listPage, filtersParam, pincode, buildSearchKey, filterList])
+  }, [sectionIdFromUrl, qFromUrl, itemsOnlyFromUrl, categoryFromUrl, subcategoryFromUrl, listPage, filtersParam, pincode, newestFirst, buildSearchKey, filterList])
 
   useEffect(() => {
     runSearch()
@@ -968,6 +971,7 @@ function SearchPage({ pageLabel, pageCategoryId } = {}) {
     if (sectionIdFromUrl) p.set('sectionId', sectionIdFromUrl)
     if (collectionFromUrl) p.set('collection', collectionFromUrl)
     if (itemsOnlyFromUrl) p.set('itemsOnly', itemsOnlyFromUrl)
+    if (newestFirst) p.set('sort', 'newest')
     if (opts.categoryId !== undefined && opts.categoryId) p.set('categoryId', opts.categoryId)
     if (opts.subcategoryId !== undefined && opts.subcategoryId) p.set('subcategoryId', opts.subcategoryId)
     const qs = p.toString()
@@ -985,7 +989,7 @@ function SearchPage({ pageLabel, pageCategoryId } = {}) {
     if (sectionIdFromUrl && section?.title) {
       breadcrumbSegments.push({
         label: section.title,
-        to: `${ROUTES.SEARCH}?itemsOnly=1&sectionId=${sectionIdFromUrl}`,
+        to: buildSearchPath(),
       })
     } else {
       breadcrumbSegments.push({ label: 'Search', to: `${ROUTES.SEARCH}?itemsOnly=1` })

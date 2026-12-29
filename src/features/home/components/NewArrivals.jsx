@@ -6,6 +6,7 @@ import { IoChevronForward } from 'react-icons/io5'
 import { itemsService } from '../../../services/items.service.js'
 import { listingBindOfferProps } from '../../../utils/bindOffer.js'
 import { isListingItemOutOfStock } from '../../../utils/productStock.js'
+import { mixNewest } from '../../../utils/newestMix.js'
 import {
   formatLaunchDate,
   isItemComingSoon,
@@ -126,7 +127,7 @@ function NewArrivals({ section }) {
   const displayList = list.slice(0, DISPLAY_COUNT)
   const sectionTitle = section?.title || 'NEW ARRIVAL'
   const exploreTo = section?._id
-    ? `${ROUTES.SEARCH}?itemsOnly=1&sectionId=${section._id}`
+    ? `${ROUTES.SEARCH}?itemsOnly=1&sectionId=${section._id}&sort=newest`
     : `${ROUTES.SEARCH}?itemsOnly=1`
 
   const fetchUnlockedSectionProducts = useCallback(async () => {
@@ -137,14 +138,14 @@ function NewArrivals({ section }) {
       const seen = new Set()
 
       for (let page = 1; page <= MAX_FETCH_PAGES; page += 1) {
-        // New Arrival = latest products that are in stock
+        // New Arrival = latest products that are in stock, the newest ones mixed
         const params = { sectionId: section._id, page, limit: SECTION_PAGE_SIZE, sort: 'newest', inStock: 1 }
         if (pincode) params.pinCode = String(pincode)
         const res = await itemsService.search(params)
         const data = res?.data?.data ?? res?.data
         const items = Array.isArray(data?.items) ? data.items : []
         const visible = filterHomeVisibleProducts(
-          items.map((it) => mapItemToCard(it, section.deliveryType, section)),
+          mixNewest(items).map((it) => mapItemToCard(it, section.deliveryType, section)),
         )
 
         for (const card of visible) {
