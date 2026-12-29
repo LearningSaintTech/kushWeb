@@ -540,6 +540,15 @@ function SearchPage({ pageLabel, pageCategoryId } = {}) {
     [sectionIdFromUrl, itemsOnlyFromUrl, qFromUrl, categoryFromUrl, subcategoryFromUrl, filtersParam, pincode, newestFirst]
   )
 
+  /** Reported once the results are in, so "no results" is only sent when there really are none. */
+  const trackSearch = useCallback((total) => {
+    const query = qFromUrl.trim()
+    const key = `${query}|${total}|${sectionIdFromUrl}|${categoryFromUrl}|${subcategoryFromUrl}`
+    if (!query || lastTrackedSearchRef.current === key) return
+    lastTrackedSearchRef.current = key
+    trackEvent({ eventType: total > 0 ? 'search' : 'search_no_results', searchQuery: query, searchResultCount: total })
+  }, [qFromUrl, sectionIdFromUrl, categoryFromUrl, subcategoryFromUrl])
+
   // Search API: page 1 = replace; page > 1 = append. listPage is internal (no URL page). Infinite scroll increments listPage.
   const runSearch = useCallback(async () => {
     const key = buildSearchKey()
@@ -657,6 +666,7 @@ function SearchPage({ pageLabel, pageCategoryId } = {}) {
         setTimeout(() => setLastAppendedCount(0), 600)
       }
       setPagination(pag)
+      if (isPageOne) trackSearch(Number(pag?.total ?? items.length) || 0)
     } catch (err) {
       debugError('[SearchPage] products search error:', err)
       if (isPageOne || isNewSearch) setProducts([])
@@ -666,7 +676,7 @@ function SearchPage({ pageLabel, pageCategoryId } = {}) {
       setLoading(false)
       setLoadingMore(false)
     }
-  }, [sectionIdFromUrl, qFromUrl, itemsOnlyFromUrl, categoryFromUrl, subcategoryFromUrl, listPage, filtersParam, pincode, newestFirst, buildSearchKey, filterList])
+  }, [sectionIdFromUrl, qFromUrl, itemsOnlyFromUrl, categoryFromUrl, subcategoryFromUrl, listPage, filtersParam, pincode, newestFirst, buildSearchKey, trackSearch, filterList])
 
   useEffect(() => {
     runSearch()
@@ -682,21 +692,6 @@ function SearchPage({ pageLabel, pageCategoryId } = {}) {
       loadedPages: [...loadedPagesRef.current],
     })
   }, [location.key, products, pagination, listPage])
-
-  useEffect(() => {
-    const query = qFromUrl.trim()
-    if (!query || loading) return
-    const key = `${query}|${pagination?.total ?? 0}|${sectionIdFromUrl}|${categoryFromUrl}|${subcategoryFromUrl}`
-    if (lastTrackedSearchRef.current === key) return
-    lastTrackedSearchRef.current = key
-
-    const total = Number(pagination?.total ?? products.length ?? 0)
-    trackEvent({
-      eventType: total > 0 ? 'search' : 'search_no_results',
-      searchQuery: query,
-      searchResultCount: Number.isFinite(total) ? total : 0,
-    })
-  }, [qFromUrl, loading, pagination?.total, products.length, sectionIdFromUrl, categoryFromUrl, subcategoryFromUrl])
 
   const totalPagesForList = totalPagesFromPagination(pagination)
   const hasMoreToLoad = pagination != null && listPage < totalPagesForList
