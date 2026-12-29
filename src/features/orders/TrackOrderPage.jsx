@@ -250,24 +250,32 @@ function getReturnPickupTracking(returnDoc) {
       returnDoc.originalShippingProvider ||
       "",
   ).toUpperCase();
+  const blitzPickup = returnDoc?.blitzshipz?.returnPickup;
+  const blitzId = blitzPickup?.awb || blitzPickup?.reverseOrderId || null;
   const awb =
+    blitzId ||
     returnDoc?.shadowfax?.returnPickup?.awb ||
     returnDoc?.delhivery?.returnPickup?.waybill ||
     returnDoc?.returnPickup?.manualTrackingId ||
     null;
   if (!awb) return null;
+  // A number staff typed for a BlitzShipz order belongs to another courier, so it gets no link.
+  const linkProvider = blitzId
+    ? "BLITZSHIPZ"
+    : ["SHADOWFAX", "DELHIVERY"].includes(provider)
+      ? provider
+      : provider === "BLITZSHIPZ"
+        ? null
+        : "SHIPROCKET";
   const trackingUrl = resolveTrackingUrl(
     returnDoc?.shadowfax?.returnPickup?.trackingUrl ||
       returnDoc?.delhivery?.returnPickup?.trackingUrl ||
+      blitzPickup?.trackingUrl ||
       null,
     awb,
-    provider === "SHADOWFAX"
-      ? "SHADOWFAX"
-      : provider === "DELHIVERY"
-        ? "DELHIVERY"
-        : "SHIPROCKET",
+    linkProvider,
   );
-  return { trackingNumber: awb, trackingUrl };
+  return { trackingNumber: awb, trackingUrl, provider: linkProvider };
 }
 
 function getReturnReasonOptions(returnPolicy) {
@@ -614,16 +622,22 @@ function getExchangeShipmentTracking(data) {
     null;
   const replacementItemId = latestExchange?.replacementItemId || latestExchange?.replacedItem?.itemId || null;
 
+  const blitzReturn = latestExchange?.blitzshipz?.returnPickup || {};
+  const blitzReturnId = blitzReturn.awb || blitzReturn.reverseOrderId || null;
+  const isBlitzOrder = returnPickupMethod === "BLITZSHIPZ" || originalProvider === "BLITZSHIPZ";
   const returnNumber =
     mappedReverse?.trackingNumber ||
+    blitzReturnId ||
     sfxReturn.awb ||
     returnOrder?.awbCode ||
     manualTrackingId ||
     null;
   const forwardNumber = mappedForward?.trackingNumber || forwardOrder?.awbCode || null;
 
-  const returnProvider =
+  // A number staff typed for a BlitzShipz order belongs to another courier, so no courier is named.
+  const returnProvider = isBlitzOrder && !blitzReturnId ? null :
     mappedReverse?.provider ||
+    (blitzReturnId ? "BLITZSHIPZ" : null) ||
     (sfxReturn.awb ? "SHADOWFAX" : null) ||
     (returnPickupMethod.includes("SHADOWFAX") || originalProvider === "SHADOWFAX"
       ? "SHADOWFAX"
@@ -661,7 +675,7 @@ function getExchangeShipmentTracking(data) {
             getExchangeDocStatusLabel(latestExchange.status) ||
             formatCarrierStatus(returnOrder?.status) ||
             null,
-          courier: returnProvider === "SHADOWFAX" ? "Shadowfax" : displayCourierName(returnOrder?.courierName),
+          courier: ["SHADOWFAX", "BLITZSHIPZ"].includes(returnProvider) ? getProviderLabel(returnProvider) : displayCourierName(returnOrder?.courierName),
           trackingUrl: returnTrackingUrl,
           provider: returnProvider,
         }
@@ -1946,8 +1960,8 @@ export default function TrackOrderPage() {
               itemStatus: currentStatus,
               carrierRawStatus: returnCarrierRaw,
             }),
-          provider: "SHADOWFAX",
-          courier: "Shadowfax",
+          provider: returnPickupTracking.provider,
+          courier: getProviderLabel(returnPickupTracking.provider),
         }
       : null);
 

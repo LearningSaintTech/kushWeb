@@ -687,6 +687,7 @@ export function getProviderLabel(provider) {
   if (p === 'SHADOWFAX') return 'Shadowfax';
   if (p === 'DELHIVERY') return 'Delhivery';
   if (p === 'SHIPROCKET') return 'Shiprocket';
+  if (p === 'BLITZSHIPZ') return 'BlitzShipz';
   if (p === 'SELF_SHIPPING') return 'Khush delivery';
   return p ? p.replace(/_/g, ' ') : null;
 }
@@ -712,6 +713,7 @@ export function resolveTrackingUrl(url, trackingId, provider) {
   const id = encodeURIComponent(String(trackingId).trim());
   if (p === 'SHIPROCKET') return `https://shiprocket.co/tracking/${id}`;
   if (p === 'DELHIVERY') return `https://www.delhivery.com/track/package/${id}`;
+  if (p === 'BLITZSHIPZ') return `https://www.blitzshipz.com/track-order?awb=${id}`;
   if (p === 'SHADOWFAX') return `https://tracker.shadowfax.in/#/awb/${id}`;
   return null;
 }
