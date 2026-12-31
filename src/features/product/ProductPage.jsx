@@ -33,6 +33,7 @@ import BindOfferBadge from "../../shared/components/BindOfferBadge.jsx";
 import {
   ProductImageZoomLightbox,
 } from "../../shared/components/ZoomImage.jsx";
+import { productJsonLd } from "../../seo/productJsonLd.js";
 import { getProductCardOfferBadge, getOfferHint } from "../../utils/bindOffer.js";
 import { parseProductDescription } from "../../utils/productDescription.js";
 import {
@@ -1123,6 +1124,7 @@ function ProductPage() {
         <title>{`${item.name || "Product"} | Khush`}</title>
         <meta property="og:type" content="website" />
         <meta property="og:title" content={item.name || "Khush"} />
+        <script type="application/ld+json">{productJsonLd(item)}</script>
         <meta property="og:description" content={item.shortDescription || item.name || "Khush"} />
         <meta property="og:url" content={shareUrl} />
         {firstImageUrl ? <meta property="og:image" content={firstImageUrl} /> : null}
